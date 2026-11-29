@@ -2,11 +2,24 @@
 
 Questions the format spec (AGENTS.md §5) does not answer yet. Each records the simplest option we picked so the format stays backward compatible. Settled behaviour and every problem code are documented in [`spec/theme-format.md`](../spec/theme-format.md).
 
-1. **Unknown properties are ignored** in `theme.json`, schemas and front matter. Should the validator warn about likely typos instead?
+## Format and validation
+
+1. **Unknown properties are ignored** in `theme.json`, schemas, front matter and `site.json`. Should the validator warn about likely typos instead?
 2. **Empty front matter** (`---` immediately followed by `---`) is `layout.invalid_front_matter`, since an empty string is not JSON. Should it mean "no front matter"?
 3. **A layout with broken front matter is left out** of the loaded theme rather than loaded without data.
 4. **Allowed characters for `font` and `choice` token values** are letters, digits, spaces, commas, hyphens and underscores, so the values are safe to write into CSS. Font names with quotes, periods or non-ASCII letters are rejected. Widen if real fonts need it.
 5. **`length` tokens are non-negative.** Negative lengths (e.g. `-1px`) are rejected.
 6. **Brand field types are not checked.** §5.2 shows `image` and `text` but doesn't list the allowed types.
-7. **Field defaults are not checked against their field type** (e.g. a `number` field with `"default": "ten"`), and `defaults.<section>.fields` names are not checked against the schema.
-8. **`{% section %}` checks run on layouts only**, by text match. A section tag in a component or snippet, or one inside `{% comment %}`/`{% raw %}`, is not treated specially; the renderer will be the authority once it exists.
+7. **Values are not checked against their field or brand type**: a `number` field with `"default": "ten"`, a site field value of the wrong type, or text longer than `maxLength`. Field names in theme `defaults` and site `sections` are not checked against the schema either. Only `"required": true` on brand slots is enforced (`site.missing_brand`).
+8. **`layout.unknown_section` checks layouts only**, by text match. A section tag in a component or snippet, or inside `{% comment %}`/`{% raw %}`, is not treated specially. At render time an unknown section is an error wherever it appears.
+
+## Rendering
+
+9. **URLs in data are encoded but not scheme-checked.** A `link` field or image `url` of `javascript:…` is HTML-encoded, but it would still be a working `href`. Should `link` and image URLs be limited to `http`, `https`, relative and `mailto`? This belongs with `richtext` sanitization.
+10. **`{% theme_styles %}` links `assets/theme.css`** with a `<link>` tag rather than inlining it, so theme CSS never has to be escaped.
+11. **Sections are isolated like `{% render %}`**: they see `site`, `records`, `record`, `fields` and `variant`, but not the layout's `assign`ed variables.
+12. **Component templates are renderable as partials** with `{% render "components/<name>" %}` (no `fields` or `variant`). Snippets use the bare name. Is the direct component render useful, or should only `{% section %}` render components?
+13. **Fluid exposes a few JSON array properties** (`records.Count`, `records.Parent`, `records.Root`). They only reach the JSON model built for that render, never the caller's data file or any .NET object (tests prove this), so they are left alone.
+14. **Non-ASCII text is written as character references** (`é` → `&#xE9;`) because output uses `HtmlEncoder.Default` (AGENTS.md §6.1). It is valid HTML, but larger and harder to read in source.
+15. **Record lookup compares text**: `record` layouts match the request key against the string form of each record's `data.key` value, so `2024` matches the number `2024`. The first match wins.
+16. **Token values are checked once per render, up front**, so a host-supplied invalid token fails the render even if that layout doesn't use `{% theme_styles %}`.

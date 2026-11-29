@@ -1,5 +1,3 @@
-using System.Text.Json;
-
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>
@@ -9,13 +7,6 @@ namespace Opervia.ThemeKit.Format;
 public static class ThemeLoader
 {
     public const string ManifestFileName = "theme.json";
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        AllowDuplicateProperties = false,
-        RespectNullableAnnotations = true,
-    };
 
     /// <exception cref="DirectoryNotFoundException">The theme directory does not exist.</exception>
     public static ThemeLoadResult Load(string themeDirectory)
@@ -47,7 +38,7 @@ public static class ThemeLoader
             return null;
         }
 
-        return ParseJson<ThemeManifest>(File.ReadAllText(file), ManifestFileName, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
+        return StrictJson.Parse<ThemeManifest>(File.ReadAllText(file), ManifestFileName, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
     }
 
     private static Dictionary<string, Layout> LoadLayouts(string root, List<Problem> problems)
@@ -82,7 +73,7 @@ public static class ThemeLoader
                 return null;
 
             default:
-                var frontMatter = ParseJson<LayoutFrontMatter>(split.Json, path, firstLine: 2, ProblemCodes.LayoutInvalidFrontMatter, problems);
+                var frontMatter = StrictJson.Parse<LayoutFrontMatter>(split.Json, path, firstLine: 2, ProblemCodes.LayoutInvalidFrontMatter, problems);
                 return frontMatter is null ? null : new Layout(name, path, frontMatter, split.Body, split.BodyStartLine);
         }
     }
@@ -114,7 +105,7 @@ public static class ThemeLoader
             if (File.Exists(schemaFile))
             {
                 schemaPath = RelativePath(root, schemaFile);
-                schema = ParseJson<ComponentSchema>(File.ReadAllText(schemaFile), schemaPath, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
+                schema = StrictJson.Parse<ComponentSchema>(File.ReadAllText(schemaFile), schemaPath, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
             }
 
             components[name] = new Component(name, templatePath, template, schemaPath, schema);
@@ -146,45 +137,6 @@ public static class ThemeLoader
             .Select(file => RelativePath(assetsDir, file))
             .Order(StringComparer.Ordinal)
             .ToList();
-    }
-
-    /// <param name="firstLine">1-based line in the file where <paramref name="json"/> starts.</param>
-    private static T? ParseJson<T>(string json, string path, int firstLine, string code, List<Problem> problems)
-        where T : class
-    {
-        try
-        {
-            var value = JsonSerializer.Deserialize<T>(json, JsonOptions);
-            if (value is null)
-            {
-                problems.Add(new Problem(path, code, "Expected a JSON object but found null."));
-            }
-
-            return value;
-        }
-        catch (JsonException ex)
-        {
-            var located = ex.LineNumber is { } line ? $"{path}:{line + firstLine}" : path;
-            problems.Add(new Problem(located, code, DescribeJsonError(ex)));
-            return null;
-        }
-    }
-
-    /// <summary>Strips System.Text.Json's 0-based position suffix; the path already carries the 1-based line.</summary>
-    private static string DescribeJsonError(JsonException ex)
-    {
-        var message = ex.Message;
-        foreach (var marker in (ReadOnlySpan<string>)[" Path: ", " LineNumber: "])
-        {
-            var index = message.IndexOf(marker, StringComparison.Ordinal);
-            if (index >= 0)
-            {
-                message = message[..index];
-            }
-        }
-
-        message = message.Trim();
-        return ex.Path is { Length: > 1 } jsonPath ? $"{message} (at {jsonPath})" : message;
     }
 
     private static IEnumerable<string> FilesIn(string directory, string pattern) =>

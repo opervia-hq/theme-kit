@@ -1,0 +1,86 @@
+using System.Text.Json.Nodes;
+using Opervia.ThemeKit.Format;
+using Opervia.ThemeKit.Rendering;
+
+namespace Opervia.ThemeKit.Tests;
+
+/// <summary>
+/// A valid theme on disk that tests change one file at a time, then load, validate, compile, resolve and render.
+/// </summary>
+internal sealed class RenderHarness : IDisposable
+{
+    public const string Manifest = """
+        { "formatVersion": 1, "name": "t", "version": "0.1.0",
+          "tokens": {
+            "color.primary": { "type": "color", "default": "#C8102E" },
+            "density": { "type": "choice", "options": ["compact", "comfortable"], "default": "comfortable" }
+          },
+          "brand": { "tagline": { "type": "text" } },
+          "defaults": { "hero": { "fields": { "headline": "Theme headline" } } } }
+        """;
+
+    public const string HeroSchema = """
+        { "name": "hero", "variants": ["split", "full-bleed"],
+          "fields": { "headline": { "type": "text", "default": "Schema headline" }, "cta": { "type": "text", "default": "Browse" } } }
+        """;
+
+    public TempTheme Theme { get; } = new TempTheme()
+        .With("theme.json", Manifest)
+        .With("components/hero/hero.schema.json", HeroSchema)
+        .With("components/hero/hero.liquid", """<h1 class="{{ variant }}">{{ fields.headline }}</h1><a>{{ fields.cta }}</a>""")
+        .With("snippets/card.liquid", "<p>{{ record.model }}|{{ record.price | money }}</p>")
+        .With("layouts/home.liquid", """
+            ---
+            { "data": { "source": "inventory", "mode": "list", "pageSize": 2 } }
+            ---
+            {% theme_styles %}{% section "hero" %}{% for record in records %}{% render "card", record: record %}{% endfor %}
+            """)
+        .With("layouts/vehicle.liquid", """
+            ---
+            { "data": { "source": "inventory", "mode": "record", "key": "slug" } }
+            ---
+            <h2>{{ record.model }} {{ record.price | money }}</h2>
+            """);
+
+    public static JsonObject Inventory() => JsonNode.Parse("""
+        { "inventory": [
+            { "slug": "a", "model": "Alpha", "price": 32990 },
+            { "slug": "b", "model": "Beta", "price": 19.5 },
+            { "slug": "c", "model": "Gamma", "price": 1000 } ] }
+        """)!.AsObject();
+
+    public RenderHarness With(string path, string content)
+    {
+        Theme.With(path, content);
+        return this;
+    }
+
+    /// <summary>Adds <c>layouts/t.liquid</c> with no front matter.</summary>
+    public RenderHarness WithLayout(string body) => With("layouts/t.liquid", body);
+
+    public Theme Load()
+    {
+        var result = ThemeLoader.Load(Theme.Root);
+        Assert.That(ThemeValidator.Validate(result), Is.Empty, "the test theme should be valid");
+        return result.Theme!;
+    }
+
+    public ThemeRenderer Compile(RenderLimits? limits = null)
+    {
+        var compiled = ThemeRenderer.Compile(Load(), limits);
+        Assert.That(compiled.Problems, Is.Empty, "the test theme should compile");
+        return compiled.Renderer!;
+    }
+
+    public ResolvedSite Site(string siteJson = "{}")
+    {
+        var resolution = SiteResolver.Resolve(Load(), SiteLoader.Parse(siteJson).Site!);
+        Assert.That(resolution.Problems, Is.Empty, "the test site should be valid");
+        return resolution.Site;
+    }
+
+    public Task<string> RenderAsync(string layout = "t", string siteJson = "{}", JsonObject? data = null, string? recordKey = null, RenderLimits? limits = null) =>
+        Compile(limits).RenderAsync(layout, Site(siteJson), data ?? Inventory(), recordKey);
+
+    public void Dispose() => Theme.Dispose();
+}

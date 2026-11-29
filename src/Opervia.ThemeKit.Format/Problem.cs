@@ -39,8 +39,15 @@ public static class ProblemCodes
     public const string LayoutInvalidFrontMatter = "layout.invalid_front_matter";
     public const string LayoutUnknownSection = "layout.unknown_section";
 
-    // Raised from slice 4 (renderer and site resolution).
+    // Raised by the renderer when it compiles a theme.
     public const string TemplateParseError = "template.parse_error";
+    public const string TemplateTooLarge = "template.too_large";
+
+    // Raised when a site's values are read and resolved against a theme.
+    public const string SiteInvalidJson = "site.invalid_json";
+    public const string SiteUnknownToken = "site.unknown_token";
     public const string SiteInvalidTokenValue = "site.invalid_token_value";
+    public const string SiteMissingBrand = "site.missing_brand";
     public const string SiteUnknownSection = "site.unknown_section";
+    public const string SiteUnknownVariant = "site.unknown_variant";
 }

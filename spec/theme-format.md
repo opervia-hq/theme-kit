@@ -1,6 +1,6 @@
 # Opervia theme format, version 1
 
-> **Status: draft.** This file currently documents how themes are read and validated, and every problem code. The full package, tag, filter and data reference is completed in a later release.
+> **Status: draft.** This file documents how themes are read, validated and rendered, and every problem code. The complete package and data reference follows in a later release.
 
 ## Reading a theme
 
@@ -40,6 +40,75 @@ If present, `data` must have:
 Token names use lowercase letters and digits in parts separated by single dots or hyphens (`color.primary`, `space-2`). Every token needs a `default`.
 
 Token values are written into a `<style>` element, so these rules are allow-lists: anything else is rejected rather than escaped.
+
+## Site values
+
+A site supplies its values in `site.json` (strict JSON, like theme files):
+
+```json
+{
+  "tokens":   { "color.primary": "#0055AA" },
+  "brand":    { "logo": { "url": "/assets/logo.png", "alt": "Example Motors", "width": 160, "height": 40 }, "tagline": "Cars for everyone" },
+  "sections": { "hero": { "variant": "full-bleed", "fields": { "headline": "Spring sale" } } }
+}
+```
+
+Every key is optional. Values are resolved against the theme in this order:
+
+| What | Order |
+|---|---|
+| Section fields, one field at a time | site `sections.<name>.fields` → theme `defaults.<name>.fields` → schema field `default` |
+| Section variant | site `sections.<name>.variant` → theme `defaults.<name>.variant` → the schema's first variant |
+| Tokens | site `tokens` → token `default` |
+
+A site value that breaks a rule is reported (see [Site problems](#site-values-1)) and the next value in the order is used, so a site with problems still renders.
+
+## Rendering
+
+A layout renders with these variables:
+
+| Variable | Contents |
+|---|---|
+| `site.tokens` | Resolved token values by name, e.g. `site.tokens["color.primary"]` |
+| `site.brand` | The site's brand values |
+| `records` | `list` layouts: the first `pageSize` items of the data's `data.source` list (all items without `pageSize`) |
+| `record` | `record` layouts: the first item of `data.source` whose `data.key` property equals the requested key |
+
+The data file is a JSON object whose properties are lists, e.g. `{ "inventory": [ … ] }`. Rendering a layout whose `data.source` list is missing is an error; a `record` layout with no matching record is "not found".
+
+### Tags
+
+| Tag | Output |
+|---|---|
+| `{% section "name" %}` | Renders component `name`. Inside it, `variant` and `fields` hold the section's resolved values. Like `{% render %}`, it sees `site`, `records` and `record`, but not variables the layout created with `assign` or `capture`. |
+| `{% theme_styles %}` | `<style>:root{--color-primary:#0055AA;…}</style>`, one custom property per token in `theme.json` order (`color.primary` → `--color-primary`), then `<link rel="stylesheet" href="/assets/theme.css">` on a new line if the theme has `assets/theme.css`. |
+| `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered or included. |
+
+### Filters
+
+| Filter | Example | Result |
+|---|---|---|
+| `money` | `{{ 32990 \| money }}`, `{{ 19.5 \| money }}` | `$32,990`, `$19.50` (US format; whole numbers have no decimals) |
+| `number` | `{{ 12345 \| number }}`, `{{ 1234.5 \| number }}` | `12,345`, `1,234.5` |
+| `asset_url` | `{{ "img/logo.png" \| asset_url }}` | `/assets/img/logo.png` (each path part URL-escaped) |
+| `raw` | `{{ value \| raw }}` | Same as `{{ value }}`: still HTML-encoded. |
+
+`money` and `number` also accept numeric strings such as `"32990"`; any other value is returned unchanged.
+
+### Output and limits
+
+All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Rich text is encoded like plain text for now.
+
+| Limit | Value |
+|---|---|
+| Template size | 200 KB per file (reported as `template.too_large`) |
+| Nesting of `render` and `section` | 20 levels |
+| Work per render | 100,000 steps (each tag, output and loop iteration counts) |
+| Output per render | 5,000,000 characters |
+| Items in any list | 10,000 |
+| Time per render | 2 seconds |
+
+A render that hits a limit stops with an error naming the limit; it never hangs.
 
 ## Problems
 
@@ -97,13 +166,18 @@ The CLI prints one problem per line and exits `0` (valid), `1` (problems) or `2`
 |---|---|---|
 | `layout.invalid_front_matter` | Front matter has no closing `---`, is not valid JSON, or breaks a [`data` rule](#layout-front-matter). A layout whose front matter cannot be read is left out of the theme. | the layout, with line when known |
 | `layout.unknown_section` | A layout uses `{% section "name" %}` and there is no component `name`. | the layout, with line |
-| `template.parse_error` | A layout, component or snippet is not valid Liquid. *Not yet raised: checked by the renderer, coming next.* | the template, with line |
+| `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
+| `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
 
 ### Site values
 
-These check a site's values (`site.json`) against the theme. *Not yet raised: checked by site resolution, coming next.*
+These check a site's values (`site.json`) against the theme. Apart from `site.invalid_json`, the site still renders: the value in question is ignored and the next value in the [resolution order](#site-values) is used. Paths are the site file's name.
 
 | Code | Raised when | Path |
 |---|---|---|
-| `site.invalid_token_value` | A site token value is not valid for the token's type or options. | `site.json` |
-| `site.unknown_section` | `sections` names a component that does not exist. | `site.json` |
+| `site.invalid_json` | The site file cannot be read as JSON (see [JSON files](#json-files)). | the site file, with line |
+| `site.unknown_token` | `tokens` names a token the theme doesn't declare. | the site file |
+| `site.invalid_token_value` | A token value is not valid for the token's type, or not one of its `options` (see [Token values](#token-values)). | the site file |
+| `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
+| `site.unknown_section` | `sections` names a component that does not exist. | the site file |
+| `site.unknown_variant` | `sections.<name>.variant` is not one of that component's variants. | the site file |
