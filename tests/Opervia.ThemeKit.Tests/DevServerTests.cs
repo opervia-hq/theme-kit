@@ -261,6 +261,110 @@ public class DevServerTests
         Assert.That(body, Does.Not.Contain("formatVersion").And.Not.Contain("\"tokens\"").And.Not.Contain("[fonts]"));
     }
 
+    // Raw requests: the path reaches the server exactly as written (HttpClient would collapse ".." first).
+
+    private string ThemeJsonOnDisk => File.ReadAllText(Path.Combine(theme, "theme.json"));
+
+    private static void AssertRefused((int Status, string Body) response, string secret)
+    {
+        Assert.That(response.Status, Is.EqualTo(404), response.Body);
+        Assert.That(response.Body, Does.Not.Contain("\"formatVersion\""));
+        Assert.That(response.Body, Does.Not.Contain(secret));
+    }
+
+    [TestCase("/assets/../theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot dot)")]
+    [TestCase("/assets/%2e%2e/theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(encoded dot dot)")]
+    [TestCase("/assets/..%2ftheme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot dot, encoded slash)")]
+    [TestCase("/assets/%2e%2e%2ftheme.json", TestName = "Raw_asset_paths_outside_assets_are_404(fully encoded)")]
+    [TestCase("/assets/..%5ctheme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot dot, encoded backslash)")]
+    [TestCase("/assets/img/../../theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(two levels)")]
+    [TestCase("/assets/./../theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot then dot dot)")]
+    public async Task Raw_asset_paths_outside_assets_are_404(string target)
+    {
+        var secret = ThemeJsonOnDisk;
+        await using var server = await DevServerProcess.StartAsync(theme);
+
+        AssertRefused(await server.RawGetAsync(target), secret);
+
+        // The dev server's own asset check saw the path exactly as sent, not a version already cleaned up by Uri.
+        Assert.That(await server.WaitForOutputAsync($"GET {target} 404 NotFound"), Is.True, server.Output);
+    }
+
+    [Test]
+    public async Task Raw_absolute_path_to_a_real_file_is_404()
+    {
+        // The theme's own theme.json, by its absolute path on disk, in every spelling a request can carry.
+        var full = Path.GetFullPath(Path.Combine(theme, "theme.json"));
+        var forward = full.Replace('\\', '/');
+        var secret = ThemeJsonOnDisk;
+        await using var server = await DevServerProcess.StartAsync(theme);
+
+        foreach (var target in new[]
+        {
+            "/assets/" + Uri.EscapeDataString(full),                    // C%3A%5CUsers%5C... or %2Ftmp%2F...
+            "/assets/" + forward.TrimStart('/'),                        // C:/Users/... or tmp/...
+            "/assets//" + forward.TrimStart('/'),                       // double slash before an absolute path
+            "/assets/" + Uri.EscapeDataString(forward),                 // encoded forward slashes
+        })
+        {
+            AssertRefused(await server.RawGetAsync(target), secret);
+        }
+    }
+
+    [Test]
+    public async Task Raw_absolute_form_request_target_is_checked_the_same_way()
+    {
+        var secret = ThemeJsonOnDisk;
+        await using var server = await DevServerProcess.StartAsync(theme);
+
+        AssertRefused(await server.RawGetAsync($"http://localhost:{server.Port}/assets/%2e%2e/theme.json"), secret);
+    }
+
+    [Test]
+    public async Task Raw_asset_inside_the_folder_is_still_served()
+    {
+        await using var server = await DevServerProcess.StartAsync(theme);
+
+        var (status, body) = await server.RawGetAsync("/assets/theme.css");
+
+        Assert.That(status, Is.EqualTo(200));
+        Assert.That(body, Does.Contain("var(--color-primary)"));
+    }
+
+    [Test]
+    public async Task Requests_from_another_machine_are_refused()
+    {
+        // Connect through this machine's own network address: the connection is then not loopback,
+        // exactly as a request from another machine would be. The Host header still says localhost.
+        var address = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+            .Where(n => n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up)
+            .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+            .Select(a => a.Address)
+            .FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a));
+        if (address is null)
+        {
+            Assert.Ignore("This machine has no network address other than loopback.");
+        }
+
+        await using var server = await DevServerProcess.StartAsync(theme);
+        (int Status, string Body)? response = null;
+        try
+        {
+            response = await server.RawGetAsync("/", address);
+        }
+        catch (SocketException)
+        {
+            // Not listening on that address at all: also localhost only.
+        }
+
+        if (response is { } r)
+        {
+            // Windows' HTTP stack accepts this connection because the Host header says localhost; the dev server must refuse it.
+            Assert.That(r.Status, Is.EqualTo(403), "a non-loopback connection must not be served");
+            Assert.That(r.Body, Does.Contain("only answers requests from this machine").And.Not.Contain("Spring sale"));
+        }
+    }
+
     [Test]
     public async Task Linked_assets_are_not_served()
     {
@@ -326,7 +430,7 @@ public class DevServerTests
     }
 
     [Test]
-    public async Task It_listens_on_localhost_only()
+    public async Task Requests_for_another_host_name_are_refused()
     {
         await using var server = await DevServerProcess.StartAsync(theme);
 

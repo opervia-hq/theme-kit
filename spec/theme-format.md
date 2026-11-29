@@ -152,7 +152,9 @@ snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)
 
 ### Dev server
 
-`opervia-theme dev <theme>` listens on `http://localhost:5555/` (or `--port`), on this machine only. Every request reads the theme, site and data from disk again and checks the theme in full, so an edit shows on the next refresh.
+`opervia-theme dev <theme>` listens on `http://localhost:5555/` (or `--port`). Every request reads the theme, site and data from disk again and checks the theme in full, so an edit shows on the next refresh.
+
+It answers this machine only: a connection that doesn't come from a loopback address gets 403, even if it sends `Host: localhost`. A request for any other host name is rejected.
 
 | Path | Response |
 |---|---|
@@ -164,7 +166,7 @@ snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)
 - **Site values and data:** `--site` and `--data`, or else the theme folder's own `site.json` and `data.json` when they exist (the starter has both), or else none.
 - **Problems:** any problem from the theme, the site file, the data file or the render is shown as an error page (status 500) that lists each problem's path, code and message. Unlike `render`, problems in the site's values also show the error page instead of the page.
 - **Not found (404):** an unknown layout or record, a record layout without a key, a key on a layout that isn't a record layout, or a missing asset. The page lists the theme's layouts.
-- **Assets:** only regular files under `assets/` are served. Paths with `..`, `.`, backslashes, drive letters or links (symbolic links or junctions) are not found.
+- **Assets:** every `/assets/…` request is resolved to a full path on disk, and anything outside the theme's `assets/` folder is not found (404). The path is checked as the browser sent it, before any clean-up, so `../`, `%2e%2e/`, `..%2f`, `..%5c` and absolute paths are all refused. Segments that are `.` or `..`, encoded `/` or `\`, drive letters and NUL are refused even when they would stay inside the folder, and so are links (symbolic links or junctions).
 - **Other methods:** only `GET` and `HEAD` are answered; anything else gets 405.
 - Responses are sent with `Cache-Control: no-store`, so the browser always asks again.
 

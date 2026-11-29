@@ -51,11 +51,14 @@ internal static class DevServer
     {
         var watch = Stopwatch.StartNew();
         var request = context.Request;
-        var path = request.Url?.AbsolutePath ?? "/";
+        var path = RequestPath(request);
         DevResponse response;
         try
         {
-            response = await site.HandleAsync(request.HttpMethod, path);
+            // Localhost only (AGENTS.md §8, slice 7): the prefix filters by Host header, this filters by connection.
+            response = request.RemoteEndPoint is { } remote && IPAddress.IsLoopback(remote.Address)
+                ? await site.HandleAsync(request.HttpMethod, path)
+                : DevResponse.Page(403, "<!doctype html><title>Forbidden</title><p>The dev server only answers requests from this machine.</p>");
         }
         catch (Exception ex)
         {
@@ -89,5 +92,24 @@ internal static class DevServer
 
         log.WriteLine($"{request.HttpMethod} {path} {response.Status} {DevSite.Reason(response.Status)} {watch.ElapsedMilliseconds} ms");
         log.Flush();
+    }
+
+    /// <summary>
+    /// The path exactly as the client sent it, still percent-encoded and without the query. <see cref="Uri"/> would
+    /// already have collapsed <c>%2e%2e</c> segments; <see cref="DevSite"/> does all decoding and checking itself.
+    /// </summary>
+    private static string RequestPath(HttpListenerRequest request)
+    {
+        var raw = request.RawUrl ?? "/";
+        if (!raw.StartsWith('/'))
+        {
+            // Absolute-form target, e.g. "GET http://localhost:5555/x": keep the path as sent, without Uri's clean-up.
+            var scheme = raw.IndexOf("://", StringComparison.Ordinal);
+            var pathStart = scheme < 0 ? -1 : raw.IndexOf('/', scheme + 3);
+            raw = pathStart < 0 ? "/" : raw[pathStart..];
+        }
+
+        var query = raw.IndexOfAny(['?', '#']);
+        return query >= 0 ? raw[..query] : raw;
     }
 }

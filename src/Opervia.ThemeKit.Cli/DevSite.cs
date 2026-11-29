@@ -149,26 +149,37 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
     }
 
     /// <summary>
-    /// Serves a file under <c>assets/</c> (AGENTS.md §6.4: nothing outside the theme). Empty, <c>.</c> and <c>..</c>
-    /// segments, backslashes, drive letters and links are refused, and the resolved path must stay inside the folder.
+    /// Serves a file under <c>assets/</c> (AGENTS.md §6.4: nothing outside the theme). The request is resolved to a full
+    /// path, which must be inside the theme's <c>assets/</c> folder, or it is not found. Before that, <c>.</c> and <c>..</c>
+    /// segments, encoded slashes and backslashes, drive letters and NUL are refused; after it, links are.
     /// </summary>
     private DevResponse ServeAsset(string[] segments)
     {
-        var assetsRoot = Path.Combine(themeRoot, "assets");
+        var assetsRoot = Path.GetFullPath(Path.Combine(themeRoot, "assets"));
         var shown = "/assets/" + string.Join('/', segments);
-        if (segments.Length == 0 || segments.Any(s => s is "" or "." or ".." || s.IndexOfAny(['\\', ':', '\0']) >= 0))
+        if (segments.Length == 0 || segments.Any(s => s is "" or "." or ".." || s.IndexOfAny(['/', '\\', ':', '\0']) >= 0))
         {
             return NotFound($"No asset at {shown}.");
         }
 
         var file = Path.GetFullPath(Path.Combine([assetsRoot, .. segments]));
-        if (!file.StartsWith(assetsRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) || !File.Exists(file) || IsLinked(assetsRoot, file))
+        if (!IsInside(assetsRoot, file) || !File.Exists(file) || IsLinked(assetsRoot, file))
         {
             return NotFound($"No asset at {shown}.");
         }
 
         var type = ContentTypes.GetValueOrDefault(Path.GetExtension(file), "application/octet-stream");
         return new DevResponse(200, type, File.ReadAllBytes(file));
+    }
+
+    /// <summary>
+    /// Whether the full path <paramref name="file"/> is strictly inside the full path <paramref name="root"/>.
+    /// Case-insensitive on Windows and macOS, whose file systems are, so a different spelling can't step outside.
+    /// </summary>
+    private static bool IsInside(string root, string file)
+    {
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        return file.StartsWith(root + Path.DirectorySeparatorChar, comparison);
     }
 
     /// <summary>Whether the file, or any folder between it and <paramref name="root"/>, is a symbolic link.</summary>
