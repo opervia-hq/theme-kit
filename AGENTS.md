@@ -17,10 +17,10 @@ Opervia's hosted product (multi-site inheritance, impact preview, rollouts, tena
 
 ## 2. Hard rules
 
-1. **Open-source boundary.** Never add code, docs or concepts for: groups, multi-site inheritance, overrides across sites, drift, impact analysis, rollouts, tenancy, domains, billing, OIDC, MCP. Those are closed. This repo knows exactly one site at a time.
+1. **Open-source boundary.** Never add code, docs or concepts for: groups, multi-site inheritance, overrides across sites, drift, impact analysis, rollouts, tenancy, domains, billing, OIDC, or any hosted/network MCP. Those are closed. This repo knows exactly one site at a time. The **only** MCP here is the local theme-authoring server of slice 10.
 2. **No proprietary or third-party customer material.** No real company, dealer, agency or customer names, designs, content, URLs or API shapes. Sample data is generic ("Example Motors", `example.com`).
 3. **Never read from or copy files outside this folder** (no `../engine`, `../docs`, other repos).
-4. **Dependencies:** allowed now: `Fluid.Core` 3.0.0 (renderer), NUnit (tests), and the .NET 10 BCL. Anything else needs a short justification in the pull request and an entry in `docs/decisions/`. Do not build in-house what a mature library does well.
+4. **Dependencies:** allowed now: `Fluid.Core` 3.0.0 (renderer), NUnit (tests), and the .NET 10 BCL; from slice 10, the official MCP C# SDK (`ModelContextProtocol`) in the MCP project only. Anything else needs a short justification in the pull request and an entry in `docs/decisions/`. Do not build in-house what a mature library does well.
 5. **Security first.** Templates come from developers but **data comes from untrusted APIs**. Every rule in §6 has a test before it is considered done.
 6. **Tests with every change.** `dotnet build` and `dotnet test` must pass with zero warnings treated as errors in `src/`.
 7. **One slice at a time** (§8). Stop after each slice and suggest a conventional commit message (`feat:`, `fix:`, `test:`, `docs:`); the human commits (§0).
@@ -43,7 +43,8 @@ theme-kit/
 ├── src/
 │   ├── Opervia.ThemeKit.Format/    # models, loading, structural + semantic validation (no Fluid)
 │   ├── Opervia.ThemeKit.Rendering/ # Fluid compile + sandboxed render, filters, custom tags
-│   └── Opervia.ThemeKit.Cli/       # `opervia-theme` dotnet tool: init, validate, render, dev
+│   ├── Opervia.ThemeKit.Cli/       # `opervia-theme` dotnet tool: init, validate, render, dev
+│   └── Opervia.ThemeKit.Mcp/       # local MCP server (stdio), slice 10 only
 ├── tests/
 │   └── Opervia.ThemeKit.Tests/     # unit tests + conformance runner
 ├── spec/
@@ -176,7 +177,7 @@ Verify every Fluid API you use against the installed package (Fluid 3.0 README, 
 
 ## 7. Validation output
 
-All problems use one shape: `Problem(Path, Code, Message)`, where `Path` is relative to the theme root (with `:line` for template errors). Codes are stable, dotted and documented in `spec/theme-format.md`, e.g. `theme.missing_manifest`, `theme.invalid_json`, `token.invalid_type`, `token.missing_default`, `token.default_not_in_options`, `component.name_mismatch`, `component.missing_template`, `component.invalid_field_type`, `component.duplicate_variant`, `layout.invalid_front_matter`, `layout.unknown_section`, `template.parse_error`, `site.invalid_token_value`, `site.unknown_section`.
+All problems use one shape: `Problem(Path, Code, Message)`, where `Path` is relative to the theme root (with `:line` for template errors). Codes are stable, dotted and documented in `spec/theme-format.md`, e.g. `theme.missing_manifest`, `theme.missing_layouts`, `theme.invalid_json`, `token.invalid_type`, `token.missing_default`, `token.default_not_in_options`, `component.name_mismatch`, `component.missing_template`, `component.missing_schema`, `component.invalid_field_type`, `component.duplicate_variant`, `layout.invalid_front_matter`, `layout.unknown_section`, `template.parse_error`, `site.invalid_token_value`, `site.unknown_section`.
 
 The CLI prints one problem per line and exits `0` (valid), `1` (problems), `2` (usage error).
 
@@ -193,6 +194,7 @@ The CLI prints one problem per line and exits `0` (valid), `1` (problems), `2` (
 | 7 | CLI `dev`: `HttpListener` on `localhost:5555`; `/` → `home`, `/<layout>`, `/<layout>/<key>` for record layouts, `/assets/*`; reload the theme on every request; problems rendered as a readable error page | Editing a template and refreshing shows the change |
 | 8 | Conformance: `spec/conformance/` cases + runner test comparing whitespace-normalised HTML | At least 3 cases (list, record, overrides) pass |
 | 9 | `spec/theme-format.md` complete; README usage section | Every key, tag, filter and problem code documented |
+| 10 | Local MCP server (`Opervia.ThemeKit.Mcp`, stdio). Tools: `validate_theme`, `render_layout`, `explain_problem`, `describe_format`, `scaffold_component`. Thin front door: every tool calls the same Format/Rendering code as the CLI; no logic of its own. Reads and writes only inside the theme folder it is given; no network, no command execution. Verify the SDK's current version and API before writing it, and record the version and MCP protocol revision in `docs/decisions/`. | An MCP client (VS Code or Claude) validates and renders the starter theme; a test proves paths outside the theme folder are refused |
 
 Do not start slice N+1 while slice N has failing tests.
 
