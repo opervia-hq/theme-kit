@@ -27,6 +27,10 @@ internal static class CliApp
               --data <file>     Data (data.json), e.g. { "inventory": [ ... ] }. Default: none.
               --key <value>     For a record layout: the record to show, e.g. a slug.
               --out <file>      Write the HTML to a file instead of standard output.
+          dev <theme>           Preview the theme at http://localhost:5555/, re-reading it on every request.
+              --port <number>   Port to listen on. Default: 5555.
+              --site <file>     Site values. Default: the theme folder's site.json, if any.
+              --data <file>     Data. Default: the theme folder's data.json, if any.
           help                  Show this help.
 
         Problems are printed one per line as "path: code: message".
@@ -35,6 +39,7 @@ internal static class CliApp
 
     private static readonly HashSet<string> NoOptions = [];
     private static readonly HashSet<string> RenderOptions = ["--layout", "--site", "--data", "--key", "--out"];
+    private static readonly HashSet<string> DevOptions = ["--port", "--site", "--data"];
 
     public static async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr)
     {
@@ -52,6 +57,7 @@ internal static class CliApp
                 "init" => Init(CliArguments.Parse(args, NoOptions), stdout),
                 "validate" => Validate(CliArguments.Parse(args, NoOptions), stdout, stderr),
                 "render" => await RenderAsync(CliArguments.Parse(args, RenderOptions), stdout, stderr),
+                "dev" => await DevAsync(CliArguments.Parse(args, DevOptions), stdout),
                 var other => throw new UsageException($"unknown command '{other}'"),
             };
         }
@@ -179,6 +185,34 @@ internal static class CliApp
         }
 
         return siteProblems.Count == 0 ? ExitOk : ExitProblems;
+    }
+
+    /// <summary>Serves the theme until Ctrl+C. Problems are shown in the browser, so the command itself only fails on usage.</summary>
+    private static async Task<int> DevAsync(CliArguments args, TextWriter stdout)
+    {
+        var themeDirectory = args.SinglePositional("a theme folder");
+        if (!Directory.Exists(themeDirectory))
+        {
+            throw new UsageException($"theme folder not found: {themeDirectory}");
+        }
+
+        var port = DevServer.DefaultPort;
+        if (args.Option("--port") is { } portText && (!int.TryParse(portText, out port) || port is < 1 or > 65535))
+        {
+            throw new UsageException($"--port must be a number from 1 to 65535, got '{portText}'");
+        }
+
+        var site = args.Option("--site") is { } siteFile ? Path.GetFullPath(RequireFile(siteFile, "--site")) : null;
+        var data = args.Option("--data") is { } dataFile ? Path.GetFullPath(RequireFile(dataFile, "--data")) : null;
+
+        using var stop = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            stop.Cancel();
+        };
+
+        return await DevServer.RunAsync(new DevSite(themeDirectory, site, data), port, stdout, stop.Token);
     }
 
     private static ThemeCheckResult Check(string themeDirectory)

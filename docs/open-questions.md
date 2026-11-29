@@ -34,4 +34,11 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 22. **`validate` prints nothing to standard output when the theme is valid**, so its output is only problems; the summary line goes to standard error.
 23. **Problem paths for site and data files are the file names**, not paths relative to the theme, since those files usually live outside it.
 24. **`render` validates the whole theme first**, so a problem in an unrelated layout blocks rendering this one. This keeps "renders" and "valid" in step; it may be too strict while a theme is half-built.
-25. **The starter's sample `site.json` and `data.json` sit in the theme folder**, beside `theme.json`, so `render` works right after `init`. They aren't part of the theme format: the loader ignores files it doesn't know. When the dev server (slice 7) needs site and data defaults, these are the natural ones to use.
+25. **The starter's sample `site.json` and `data.json` sit in the theme folder**, beside `theme.json`, so `render` works right after `init`. They aren't part of the theme format: the loader ignores files it doesn't know. The dev server uses them when `--site` and `--data` aren't given.
+
+## Dev server
+
+26. **Site value problems show the error page**, while `render` still writes the page in that case. In a browser, a page that silently uses fallback values would hide the problem.
+27. **Requests are handled one at a time.** Each one re-reads and re-checks the whole theme (a few milliseconds for the starter), which keeps the server simple and always current. A large theme might feel slow; a file watcher with a cache would be the next step.
+28. **There is no live reload** (the browser doesn't refresh itself); you refresh the page.
+29. **Asset links are refused even inside the theme**, e.g. `assets/img` linked to another folder in the same theme. Simplest rule that can't be tricked; widen if themes need it.

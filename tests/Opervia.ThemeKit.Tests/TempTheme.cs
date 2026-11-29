@@ -27,7 +27,7 @@ internal sealed class TempTheme : IDisposable
         {
             Directory.Delete(Root, recursive: true);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Best effort; the OS temp cleaner handles leftovers.
         }

@@ -118,6 +118,7 @@ The `opervia-theme` tool works on one theme folder at a time.
 opervia-theme init <folder>
 opervia-theme validate <theme>
 opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--out <file>]
+opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 ```
 
 | Command | What it does |
@@ -125,6 +126,7 @@ opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--
 | `init` | Creates the starter theme in a new or empty folder: a `home` list layout, a `vehicle` record layout, a `hero` component, three snippets, `assets/theme.css` and a logo, plus sample `site.json` and `data.json` to render with. It never writes into a folder that has anything in it (exit `2`). |
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
+| `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
 
 `render` options:
 
@@ -146,7 +148,25 @@ snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)
 |---|---|
 | `0` | No problems. For `render`, the HTML was written. |
 | `1` | Problems were printed. `render` writes no HTML when the theme, the site file or the data file can't be used, or the render fails. If only the site's values have problems, the page is still rendered with the theme's fallbacks, and the exit code is still `1`. |
-| `2` | Usage error: an unknown command or option, a missing value, a theme folder or input file that doesn't exist, or a layout or record that doesn't exist. Nothing is written to standard output. |
+| `2` | Usage error: an unknown command or option, a missing value, a theme folder or input file that doesn't exist, or a layout or record that doesn't exist. Nothing is written to standard output. For `dev`, also a port that's invalid or already in use. |
+
+### Dev server
+
+`opervia-theme dev <theme>` listens on `http://localhost:5555/` (or `--port`), on this machine only. Every request reads the theme, site and data from disk again and checks the theme in full, so an edit shows on the next refresh.
+
+| Path | Response |
+|---|---|
+| `/` | The `home` layout. |
+| `/<layout>` | A `list` layout, or a layout without `data`. |
+| `/<layout>/<key>` | A `record` layout, showing the record whose `data.key` property is `<key>`. |
+| `/assets/<path>` | A file from the theme's `assets/` folder, with its content type. |
+
+- **Site values and data:** `--site` and `--data`, or else the theme folder's own `site.json` and `data.json` when they exist (the starter has both), or else none.
+- **Problems:** any problem from the theme, the site file, the data file or the render is shown as an error page (status 500) that lists each problem's path, code and message. Unlike `render`, problems in the site's values also show the error page instead of the page.
+- **Not found (404):** an unknown layout or record, a record layout without a key, a key on a layout that isn't a record layout, or a missing asset. The page lists the theme's layouts.
+- **Assets:** only regular files under `assets/` are served. Paths with `..`, `.`, backslashes, drive letters or links (symbolic links or junctions) are not found.
+- **Other methods:** only `GET` and `HEAD` are answered; anything else gets 405.
+- Responses are sent with `Cache-Control: no-store`, so the browser always asks again.
 
 ## Problems
 
