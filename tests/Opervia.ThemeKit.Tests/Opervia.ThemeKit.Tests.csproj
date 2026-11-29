@@ -8,6 +8,16 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Opervia.ThemeKit.Format\Opervia.ThemeKit.Format.csproj" />
     <ProjectReference Include="..\..\src\Opervia.ThemeKit.Rendering\Opervia.ThemeKit.Rendering.csproj" />
+
+    <!-- Build order only: CLI tests run the built tool as a process; test code does not reference the CLI. -->
+    <ProjectReference Include="..\..\src\Opervia.ThemeKit.Cli\Opervia.ThemeKit.Cli.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>CliPath</_Parameter1>
+      <_Parameter2>$(MSBuildThisFileDirectory)..\..\src\Opervia.ThemeKit.Cli\bin\$(Configuration)\$(TargetFramework)\Opervia.ThemeKit.Cli.dll</_Parameter2>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

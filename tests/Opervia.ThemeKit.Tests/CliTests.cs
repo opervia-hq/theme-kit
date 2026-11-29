@@ -1,0 +1,183 @@
+using Opervia.ThemeKit.Format;
+
+namespace Opervia.ThemeKit.Tests;
+
+/// <summary><c>opervia-theme validate</c> and <c>render</c>, run as a process: exit codes, stdout and stderr.</summary>
+public class CliTests
+{
+    private const int Ok = 0, Problems = 1, Usage = 2;
+
+    private static string Fixture => Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "basic-theme");
+
+    private static string Write(TempTheme folder, string name, string content)
+    {
+        folder.With($"../{Path.GetFileName(folder.Root)}-{name}", content);
+        return Path.GetFullPath(Path.Combine(folder.Root, "..", $"{Path.GetFileName(folder.Root)}-{name}"));
+    }
+
+    private static string Code(string problemLine) => problemLine.Split(": ")[1];
+
+    // Usage
+
+    [Test]
+    public async Task No_arguments_prints_usage_and_exits_2()
+    {
+        var run = await CliRunner.RunAsync();
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Usage, "")));
+        Assert.That(run.Stderr, Does.StartWith("usage: opervia-theme"));
+    }
+
+    [TestCase("help")]
+    [TestCase("--help")]
+    public async Task Help_prints_usage_and_exits_0(string command)
+    {
+        var run = await CliRunner.RunAsync(command);
+        Assert.That(run.ExitCode, Is.EqualTo(Ok));
+        Assert.That(run.Stdout, Does.Contain("validate <theme>").And.Contain("--layout <name>"));
+    }
+
+    [TestCase(new[] { "build" }, "unknown command 'build'", TestName = "Usage_error(unknown command)")]
+    [TestCase(new[] { "validate" }, "needs a theme folder", TestName = "Usage_error(validate without folder)")]
+    [TestCase(new[] { "validate", "a", "b" }, "takes one a theme folder", TestName = "Usage_error(validate with two folders)")]
+    [TestCase(new[] { "validate", "x", "--layout", "home" }, "unknown option '--layout'", TestName = "Usage_error(option validate doesn't take)")]
+    [TestCase(new[] { "render", "x" }, "needs --layout", TestName = "Usage_error(render without layout)")]
+    [TestCase(new[] { "render", "x", "--layout" }, "'--layout' needs a value", TestName = "Usage_error(option without value)")]
+    [TestCase(new[] { "render", "x", "--layout", "a", "--layout", "b" }, "more than once", TestName = "Usage_error(option twice)")]
+    [TestCase(new[] { "render", "x", "--layout", "home", "--watch", "y" }, "unknown option '--watch'", TestName = "Usage_error(unknown option)")]
+    [TestCase(new[] { "validate", "does-not-exist" }, "theme folder not found", TestName = "Usage_error(missing folder)")]
+    public async Task Usage_error(string[] args, string message)
+    {
+        var run = await CliRunner.RunAsync(args);
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Usage, "")));
+        Assert.That(run.StderrLines[0], Does.StartWith("opervia-theme: ").And.Contain(message));
+    }
+
+    // validate
+
+    [Test]
+    public async Task Validate_valid_theme_exits_0_and_prints_no_problems()
+    {
+        var run = await CliRunner.RunAsync("validate", Fixture);
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Ok, "")));
+        Assert.That(run.Stderr, Does.Contain("no problems"));
+    }
+
+    [Test]
+    public async Task Validate_reports_problems_from_load_validate_and_compile_one_per_line()
+    {
+        using var harness = new RenderHarness()
+            .With("components/banner/banner.liquid", "<b></b>")
+            .With("components/banner/banner.schema.json", "{")                                   // load: theme.invalid_json
+            .With("theme.json", RenderHarness.Manifest.Replace("\"#C8102E\"", "\"red\""))         // validate: token.invalid_default
+            .With("snippets/card.liquid", "{% if %}");                                            // compile: template.parse_error
+
+        var run = await CliRunner.RunAsync("validate", harness.Theme.Root);
+
+        Assert.That(run.ExitCode, Is.EqualTo(Problems));
+        Assert.That(run.StdoutLines.Select(Code), Is.EquivalentTo(new[] { ProblemCodes.ThemeInvalidJson, ProblemCodes.TokenInvalidDefault, ProblemCodes.TemplateParseError }));
+        Assert.That(run.StdoutLines, Does.Contain("snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)"));
+        Assert.That(run.Stderr, Does.Contain("3 problems"));
+    }
+
+    // render
+
+    [Test]
+    public async Task Render_writes_html_to_stdout()
+    {
+        using var folder = new TempTheme();
+        var site = Write(folder, "site.json", """
+            { "brand": { "logo": { "url": "/assets/logo.png", "alt": "Example Motors", "width": 160, "height": 40 } },
+              "sections": { "hero": { "variant": "full-bleed", "fields": { "headline": "Spring sale" } } } }
+            """);
+        var data = Write(folder, "data.json", """{ "inventory": [ { "slug": "s", "year": 2024, "make": "Example", "model": "SUV", "price": 32990 } ] }""");
+
+        var run = await CliRunner.RunAsync("render", Fixture, "--layout", "home", "--site", site, "--data", data);
+
+        Assert.That((run.ExitCode, run.Stderr), Is.EqualTo((Ok, "")));
+        Assert.That(run.Stdout, Does.StartWith("<style>:root{").And.Contain("hero--full-bleed").And.Contain("<h1>Spring sale</h1>").And.Contain("<p>$32,990</p>"));
+    }
+
+    [Test]
+    public async Task Render_out_writes_the_file_and_nothing_to_stdout()
+    {
+        using var harness = new RenderHarness();
+        var outFile = Path.Combine(harness.Theme.Root, "..", $"{Guid.NewGuid():N}.html");
+        try
+        {
+            var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "vehicle", "--key", "a", "--data", Write(harness.Theme, "data.json", RenderHarness.Inventory().ToJsonString()), "--out", outFile);
+
+            Assert.That((run.ExitCode, run.Stdout, run.Stderr), Is.EqualTo((Ok, "", "")));
+            Assert.That(File.ReadAllText(outFile), Is.EqualTo("<h2>Alpha $32,990</h2>"));
+        }
+        finally
+        {
+            File.Delete(outFile);
+        }
+    }
+
+    [TestCase(new[] { "--layout", "nope" }, "no layout \"nope\" (layouts: home, vehicle)", TestName = "Render_not_found_is_a_usage_error(layout)")]
+    [TestCase(new[] { "--layout", "vehicle", "--key", "zzz", "--data", "DATA" }, "No \"inventory\" record has slug \"zzz\"", TestName = "Render_not_found_is_a_usage_error(record)")]
+    [TestCase(new[] { "--layout", "home", "--site", "missing.json" }, "--site: file not found", TestName = "Render_not_found_is_a_usage_error(site file)")]
+    public async Task Render_not_found_is_a_usage_error(string[] options, string message)
+    {
+        using var harness = new RenderHarness();
+        var data = Write(harness.Theme, "data.json", RenderHarness.Inventory().ToJsonString());
+
+        var run = await CliRunner.RunAsync(["render", harness.Theme.Root, .. options.Select(o => o == "DATA" ? data : o)]);
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Usage, "")));
+        Assert.That(run.StderrLines[0], Does.Contain(message));
+    }
+
+    [TestCase("snippets/card.liquid", "{% if %}", ProblemCodes.TemplateParseError, TestName = "Render_of_an_invalid_theme_prints_its_problems_and_no_html(template)")]
+    [TestCase("theme.json", "RED-TOKEN", ProblemCodes.TokenInvalidDefault, TestName = "Render_of_an_invalid_theme_prints_its_problems_and_no_html(theme.json only)")]
+    public async Task Render_of_an_invalid_theme_prints_its_problems_and_no_html(string file, string content, string code)
+    {
+        using var harness = new RenderHarness().With(file, content == "RED-TOKEN" ? RenderHarness.Manifest.Replace("\"#C8102E\"", "\"red\"") : content);
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "home");
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
+        Assert.That(run.StderrLines.Select(Code), Is.EqualTo(new[] { code }));
+    }
+
+    [Test]
+    public async Task Render_with_site_problems_still_renders_and_exits_1()
+    {
+        using var harness = new RenderHarness().WithLayout("{% theme_styles %}");
+        var site = Write(harness.Theme, "site.json", """{ "tokens": { "color.primary": "red" } }""");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t", "--site", site);
+
+        Assert.That(run.ExitCode, Is.EqualTo(Problems));
+        Assert.That(run.Stdout, Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>"));
+        Assert.That(run.StderrLines, Has.Length.EqualTo(1));
+        Assert.That(run.StderrLines[0], Does.StartWith($"{Path.GetFileName(site)}: {ProblemCodes.SiteInvalidTokenValue}: "));
+    }
+
+    [TestCase("--site", """{ "tokens": [ }""", ProblemCodes.SiteInvalidJson, TestName = "Render_with_unreadable_input_exits_1(site)")]
+    [TestCase("--data", """{ "inventory": [ }""", ProblemCodes.DataInvalidJson, TestName = "Render_with_unreadable_input_exits_1(data)")]
+    [TestCase("--data", """[ 1, 2 ]""", ProblemCodes.DataInvalidJson, TestName = "Render_with_unreadable_input_exits_1(data not an object)")]
+    public async Task Render_with_unreadable_input_exits_1(string option, string json, string code)
+    {
+        using var harness = new RenderHarness();
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "home", option, Write(harness.Theme, "input.json", json));
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
+        Assert.That(run.StderrLines.Select(Code), Is.EqualTo(new[] { code }));
+    }
+
+    [Test]
+    public async Task Render_failure_prints_the_render_problem_and_no_html()
+    {
+        using var harness = new RenderHarness().WithLayout("{% for i in (1..1000) %}{% for j in (1..1000) %}{% endfor %}{% endfor %}");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t");
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
+        Assert.That(run.StderrLines, Is.EqualTo(new[] { "layouts/t.liquid: render.max_steps_exceeded: The render exceeded the limit of 100000 steps." }));
+    }
+}

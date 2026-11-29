@@ -43,6 +43,9 @@ public static class ProblemCodes
     public const string TemplateParseError = "template.parse_error";
     public const string TemplateTooLarge = "template.too_large";
 
+    // Raised when a data file is read.
+    public const string DataInvalidJson = "data.invalid_json";
+
     // Raised when a render fails.
     public const string RenderMaxStepsExceeded = "render.max_steps_exceeded";
     public const string RenderMaxRecursionExceeded = "render.max_recursion_exceeded";

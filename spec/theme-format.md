@@ -110,6 +110,42 @@ All output is HTML-encoded. Data usually comes from an API the theme author does
 
 A render that hits a limit stops with a problem naming the limit (see [Render problems](#render)); it never hangs.
 
+## Command line
+
+The `opervia-theme` tool works on one theme folder at a time.
+
+```text
+opervia-theme validate <theme>
+opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--out <file>]
+```
+
+| Command | What it does |
+|---|---|
+| `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
+| `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
+
+`render` options:
+
+| Option | Meaning |
+|---|---|
+| `--layout <name>` | Required. The layout to render, e.g. `home` for `layouts/home.liquid`. |
+| `--site <file>` | Site values ([Site values](#site-values)). Without it, theme defaults apply. |
+| `--data <file>` | Data, a JSON object of lists, e.g. `{ "inventory": [ … ] }`. Read with the same strict JSON rules as theme files. |
+| `--key <value>` | For a `record` layout: the value of its `data.key` property to show. |
+| `--out <file>` | Write the HTML to this file (UTF-8) instead of standard output. |
+
+Each problem is printed on its own line as `path: code: message`, for example:
+
+```text
+snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No problems. For `render`, the HTML was written. |
+| `1` | Problems were printed. `render` writes no HTML when the theme, the site file or the data file can't be used, or the render fails. If only the site's values have problems, the page is still rendered with the theme's fallbacks, and the exit code is still `1`. |
+| `2` | Usage error: an unknown command or option, a missing value, a theme folder or input file that doesn't exist, or a layout or record that doesn't exist. Nothing is written to standard output. |
+
 ## Problems
 
 Every problem has a **path**, a **code** and a **message**.
@@ -182,6 +218,12 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
 | `site.unknown_section` | `sections` names a component that does not exist. | the site file |
 | `site.unknown_variant` | `sections.<name>.variant` is not one of that component's variants. | the site file |
+
+### Data
+
+| Code | Raised when | Path |
+|---|---|---|
+| `data.invalid_json` | The data file cannot be read as JSON (see [JSON files](#json-files)), or is not a JSON object. | the data file, with line when known |
 
 ### Render
 

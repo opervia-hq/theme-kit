@@ -26,3 +26,11 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 17. **Render problems point at the layout**, not the section or snippet where the failure happened; the message carries the detail. Fluid doesn't report which partial was running when a limit was hit.
 18. **Unknown snippets are found only at render time** (`render.error`). Analysis already lists every `{% render %}` name, so compiling could report them; that needs a new code (e.g. `template.unknown_snippet`).
 19. **The collection-size limit is `render.error`**, since there is no dedicated code for it.
+
+## Command line
+
+20. **`render` still writes the page when only site values have problems**, and exits `1`. That matches how resolution falls back, but a script can't tell "rendered with warnings" from "failed" by exit code alone; it has to check whether HTML was written. Should there be a separate exit code, or a `--strict` option?
+21. **A layout or record that doesn't exist is a usage error (`2`)**, not a problem, because it's a wrong argument rather than something wrong with the theme. The dev server (slice 7) will turn the same cases into 404 pages.
+22. **`validate` prints nothing to standard output when the theme is valid**, so its output is only problems; the summary line goes to standard error.
+23. **Problem paths for site and data files are the file names**, not paths relative to the theme, since those files usually live outside it.
+24. **`render` validates the whole theme first**, so a problem in an unrelated layout blocks rendering this one. This keeps "renders" and "valid" in step; it may be too strict while a theme is half-built.

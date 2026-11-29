@@ -32,10 +32,16 @@ internal static class StrictJson
         }
         catch (JsonException ex)
         {
-            var located = ex.LineNumber is { } line ? $"{path}:{line + firstLine}" : path;
-            problems.Add(new Problem(located, code, Describe(ex)));
+            problems.Add(ToProblem(ex, path, firstLine, code));
             return null;
         }
+    }
+
+    /// <summary>A JSON error as a problem at <c>path:line</c>.</summary>
+    public static Problem ToProblem(JsonException ex, string path, int firstLine, string code)
+    {
+        var located = ex.LineNumber is { } line ? $"{path}:{line + firstLine}" : path;
+        return new Problem(located, code, Describe(ex));
     }
 
     /// <summary>Strips System.Text.Json's 0-based position suffix; the path already carries the 1-based line.</summary>
