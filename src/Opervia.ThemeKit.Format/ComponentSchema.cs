@@ -1,0 +1,32 @@
+using System.Text.Json.Nodes;
+
+namespace Opervia.ThemeKit.Format;
+
+/// <summary><c>components/&lt;name&gt;/&lt;name&gt;.schema.json</c> (spec §5.3).</summary>
+public sealed record ComponentSchema
+{
+    public string? Name { get; init; }
+    public IReadOnlyList<string> Variants { get; init; } = [];
+    public IReadOnlyDictionary<string, FieldDefinition> Fields { get; init; } = new Dictionary<string, FieldDefinition>();
+}
+
+/// <summary>A component field, e.g. <c>"headline": { "type": "text", "maxLength": 70, "default": "Welcome" }</c>.</summary>
+public sealed record FieldDefinition
+{
+    /// <summary><c>text</c>, <c>richtext</c>, <c>number</c>, <c>boolean</c>, <c>choice</c>, <c>link</c>, <c>image</c> or <c>color</c>; checked by the validator.</summary>
+    public string? Type { get; init; }
+    public int? MaxLength { get; init; }
+    /// <summary>Any JSON value; its shape depends on <see cref="Type"/>.</summary>
+    public JsonNode? Default { get; init; }
+    public IReadOnlyList<string>? Options { get; init; }
+    /// <summary>For <c>image</c> fields: <c>required</c> when alt text must be supplied.</summary>
+    public string? Alt { get; init; }
+}
+
+/// <summary>A component folder: its template and schema, either of which may be missing.</summary>
+public sealed record Component(
+    string Name,
+    string? TemplatePath,
+    string? Template,
+    string? SchemaPath,
+    ComponentSchema? Schema);

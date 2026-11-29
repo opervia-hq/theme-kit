@@ -1,0 +1,8 @@
+---
+{ "data": { "source": "inventory", "mode": "list", "pageSize": 24 } }
+---
+{% theme_styles %}
+{% section "hero" %}
+<div class="grid">
+  {% for record in records %}{% render "vehicle-card", record: record %}{% endfor %}
+</div>

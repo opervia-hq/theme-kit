@@ -1,0 +1,229 @@
+using Opervia.ThemeKit.Format;
+
+namespace Opervia.ThemeKit.Tests;
+
+public class ThemeLoaderTests
+{
+    private static string FixturePath(string name) =>
+        Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", name);
+
+    [Test]
+    public void Basic_theme_loads_without_problems()
+    {
+        var result = ThemeLoader.Load(FixturePath("basic-theme"));
+
+        Assert.That(result.Problems, Is.Empty);
+        var theme = result.Theme!;
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(theme.Manifest.FormatVersion, Is.EqualTo(1));
+            Assert.That(theme.Manifest.Name, Is.EqualTo("basic"));
+            Assert.That(theme.Manifest.Version, Is.EqualTo("0.1.0"));
+            Assert.That(theme.Manifest.Tokens.Keys, Is.EquivalentTo(new[] { "color.primary", "font.heading", "radius.card", "density" }));
+            Assert.That(theme.Manifest.Tokens["font.heading"].Options, Is.EqualTo(new[] { "Inter", "Montserrat" }));
+            Assert.That(theme.Manifest.Tokens["color.primary"].Default, Is.EqualTo("#C8102E"));
+            Assert.That(theme.Manifest.Brand["logo"].Required, Is.True);
+            Assert.That(theme.Manifest.Brand["tagline"].MaxLength, Is.EqualTo(80));
+            Assert.That(theme.Manifest.Defaults["hero"].Variant, Is.EqualTo("split"));
+            Assert.That(theme.Manifest.Defaults["hero"].Fields["headline"]!.GetValue<string>(), Is.EqualTo("Find your next car"));
+            Assert.That(theme.Manifest.Guardrails?.Contrast, Is.EqualTo("AA"));
+
+            var home = theme.Layouts["home"];
+            Assert.That(home.Path, Is.EqualTo("layouts/home.liquid"));
+            Assert.That(home.FrontMatter.Data, Is.EqualTo(new LayoutDataSource { Source = "inventory", Mode = "list", PageSize = 24 }));
+            Assert.That(home.Body, Does.StartWith("{% theme_styles %}"));
+            Assert.That(home.BodyStartLine, Is.EqualTo(4));
+
+            var hero = theme.Components["hero"];
+            Assert.That(hero.TemplatePath, Is.EqualTo("components/hero/hero.liquid"));
+            Assert.That(hero.Template, Does.Contain("{{ fields.headline }}"));
+            Assert.That(hero.SchemaPath, Is.EqualTo("components/hero/hero.schema.json"));
+            Assert.That(hero.Schema!.Variants, Is.EqualTo(new[] { "split", "full-bleed" }));
+            Assert.That(hero.Schema.Fields["headline"].MaxLength, Is.EqualTo(70));
+            Assert.That(hero.Schema.Fields["image"].Alt, Is.EqualTo("required"));
+
+            Assert.That(theme.Snippets.Keys, Is.EqualTo(new[] { "vehicle-card" }));
+            Assert.That(theme.Assets, Is.EqualTo(new[] { "theme.css" }));
+        }
+    }
+
+    [Test]
+    public void Missing_manifest_reports_theme_missing_manifest()
+    {
+        using var temp = new TempTheme().With("layouts/home.liquid", "hi");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Theme, Is.Null);
+        Assert.That(result.Problems, Is.EqualTo(new[]
+        {
+            new Problem("theme.json", ProblemCodes.ThemeMissingManifest, "theme.json is required at the theme root."),
+        }));
+    }
+
+    [Test]
+    public void Malformed_manifest_reports_theme_invalid_json_with_path_and_line()
+    {
+        using var temp = new TempTheme().WithManifest("""
+            {
+              "formatVersion": 1,
+              "name": "broken",
+              "tokens": { ,
+            }
+            """);
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Theme, Is.Null);
+        var problem = result.Problems.Single();
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(problem.Code, Is.EqualTo(ProblemCodes.ThemeInvalidJson));
+            Assert.That(problem.Path, Is.EqualTo("theme.json:4"));
+            Assert.That(problem.Message, Does.Not.Contain("LineNumber"));
+        }
+    }
+
+    [TestCase("""{ "tokens": [] }""", TestName = "Wrong shape (array for object)")]
+    [TestCase("""{ "tokens": null }""", TestName = "Null for a required object")]
+    [TestCase("""{ "name": "a", "name": "b" }""", TestName = "Duplicate property")]
+    [TestCase("""{ "name": "a", }""", TestName = "Trailing comma")]
+    [TestCase("""{ /* comment */ "name": "a" }""", TestName = "Comment")]
+    [TestCase("null", TestName = "Literal null document")]
+    [TestCase("", TestName = "Empty file")]
+    public void Unreadable_manifest_json_reports_theme_invalid_json(string json)
+    {
+        using var temp = new TempTheme().WithManifest(json);
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Theme, Is.Null);
+        Assert.That(result.Problems.Single().Code, Is.EqualTo(ProblemCodes.ThemeInvalidJson));
+        Assert.That(result.Problems.Single().Path, Does.StartWith("theme.json"));
+    }
+
+    [Test]
+    public void Unknown_properties_are_ignored()
+    {
+        using var temp = new TempTheme().WithManifest("""{ "formatVersion": 1, "futureKey": { "x": 1 } }""");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems, Is.Empty);
+        Assert.That(result.Theme!.Manifest.FormatVersion, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Malformed_component_schema_reports_theme_invalid_json_at_schema_path()
+    {
+        using var temp = new TempTheme()
+            .WithManifest()
+            .With("components/hero/hero.liquid", "<h1></h1>")
+            .With("components/hero/hero.schema.json", "{\n  \"variants\": [\"split\",\n}");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems.Single().Code, Is.EqualTo(ProblemCodes.ThemeInvalidJson));
+        Assert.That(result.Problems.Single().Path, Is.EqualTo("components/hero/hero.schema.json:3"));
+        var hero = result.Theme!.Components["hero"];
+        Assert.That(hero.Schema, Is.Null);
+        Assert.That(hero.Template, Is.EqualTo("<h1></h1>"));
+    }
+
+    [Test]
+    public void Component_with_missing_files_still_loads_for_the_validator()
+    {
+        using var temp = new TempTheme().WithManifest().With("components/hero/readme.txt", "");
+
+        var hero = ThemeLoader.Load(temp.Root).Theme!.Components["hero"];
+
+        Assert.That(hero, Is.EqualTo(new Component("hero", null, null, null, null)));
+    }
+
+    [Test]
+    public void Layout_without_front_matter_is_all_body()
+    {
+        using var temp = new TempTheme().WithManifest().With("layouts/about.liquid", "<p>About</p>\n---\n");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems, Is.Empty);
+        var about = result.Theme!.Layouts["about"];
+        Assert.That(about.FrontMatter, Is.EqualTo(LayoutFrontMatter.Empty));
+        Assert.That(about.Body, Is.EqualTo("<p>About</p>\n---\n"));
+        Assert.That(about.BodyStartLine, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void Layout_front_matter_accepts_crlf_and_trailing_spaces_on_fences()
+    {
+        using var temp = new TempTheme().WithManifest()
+            .With("layouts/vehicle.liquid", "--- \r\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"record\", \"key\": \"slug\" } }\r\n---\r\n<h1>{{ record.model }}</h1>\r\n");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems, Is.Empty);
+        var vehicle = result.Theme!.Layouts["vehicle"];
+        Assert.That(vehicle.FrontMatter.Data, Is.EqualTo(new LayoutDataSource { Source = "inventory", Mode = "record", Key = "slug" }));
+        Assert.That(vehicle.Body, Is.EqualTo("<h1>{{ record.model }}</h1>\r\n"));
+        Assert.That(vehicle.BodyStartLine, Is.EqualTo(4));
+    }
+
+    [Test]
+    public void Unclosed_front_matter_reports_layout_invalid_front_matter_on_line_1()
+    {
+        using var temp = new TempTheme().WithManifest().With("layouts/home.liquid", "---\n{ \"data\": {} }\n<h1>Hi</h1>\n");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems.Single().Code, Is.EqualTo(ProblemCodes.LayoutInvalidFrontMatter));
+        Assert.That(result.Problems.Single().Path, Is.EqualTo("layouts/home.liquid:1"));
+        Assert.That(result.Theme!.Layouts, Does.Not.ContainKey("home"));
+    }
+
+    [Test]
+    public void Invalid_front_matter_json_reports_the_line_in_the_layout_file()
+    {
+        using var temp = new TempTheme().WithManifest()
+            .With("layouts/home.liquid", "---\n{\n  \"data\": { \"pageSize\": \"ten\" }\n}\n---\n<h1>Hi</h1>\n");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems.Single().Code, Is.EqualTo(ProblemCodes.LayoutInvalidFrontMatter));
+        Assert.That(result.Problems.Single().Path, Is.EqualTo("layouts/home.liquid:3"));
+    }
+
+    [Test]
+    public void Empty_front_matter_reports_layout_invalid_front_matter()
+    {
+        using var temp = new TempTheme().WithManifest().With("layouts/home.liquid", "---\n---\n<h1>Hi</h1>\n");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems.Single().Code, Is.EqualTo(ProblemCodes.LayoutInvalidFrontMatter));
+    }
+
+    [Test]
+    public void Problems_from_several_files_are_all_reported()
+    {
+        using var temp = new TempTheme()
+            .WithManifest("{")
+            .With("layouts/home.liquid", "---\n{\n")
+            .With("components/hero/hero.schema.json", "[");
+
+        var result = ThemeLoader.Load(temp.Root);
+
+        Assert.That(result.Problems.Select(p => p.Code), Is.EquivalentTo(new[]
+        {
+            ProblemCodes.ThemeInvalidJson, ProblemCodes.LayoutInvalidFrontMatter, ProblemCodes.ThemeInvalidJson,
+        }));
+    }
+
+    [Test]
+    public void Missing_theme_directory_throws()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), "opervia-theme-tests", "does-not-exist", Guid.NewGuid().ToString("N"));
+
+        Assert.That(() => ThemeLoader.Load(missing), Throws.InstanceOf<DirectoryNotFoundException>());
+    }
+}
