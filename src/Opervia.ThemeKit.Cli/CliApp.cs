@@ -19,6 +19,7 @@ internal static class CliApp
         usage: opervia-theme <command> [options]
 
         commands:
+          init <folder>         Create a starter theme in a new or empty folder.
           validate <theme>      Check a theme: its files, theme.json, schemas and templates.
           render <theme>        Render one layout to HTML.
               --layout <name>   Layout to render (required), e.g. home.
@@ -48,6 +49,7 @@ internal static class CliApp
             return args[0] switch
             {
                 "help" or "--help" or "-h" => Help(stdout),
+                "init" => Init(CliArguments.Parse(args, NoOptions), stdout),
                 "validate" => Validate(CliArguments.Parse(args, NoOptions), stdout, stderr),
                 "render" => await RenderAsync(CliArguments.Parse(args, RenderOptions), stdout, stderr),
                 var other => throw new UsageException($"unknown command '{other}'"),
@@ -64,6 +66,29 @@ internal static class CliApp
     private static int Help(TextWriter stdout)
     {
         stdout.WriteLine(Usage);
+        return ExitOk;
+    }
+
+    /// <summary>Writes the starter theme into a new or empty folder. Never overwrites: a non-empty folder is a usage error.</summary>
+    private static int Init(CliArguments args, TextWriter stdout)
+    {
+        var folder = args.SinglePositional("a folder for the new theme");
+        if (File.Exists(folder))
+        {
+            throw new UsageException($"'{folder}' is a file, not a folder");
+        }
+
+        if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            throw new UsageException($"'{folder}' is not empty; init only writes into a new or empty folder");
+        }
+
+        var written = StarterTheme.WriteTo(folder);
+        stdout.WriteLine($"Created a starter theme in {folder} ({written.Count} files).");
+        stdout.WriteLine();
+        stdout.WriteLine("Next:");
+        stdout.WriteLine($"  opervia-theme validate {folder}");
+        stdout.WriteLine($"  opervia-theme render {folder} --layout home --site {Path.Combine(folder, "site.json")} --data {Path.Combine(folder, "data.json")}");
         return ExitOk;
     }
 

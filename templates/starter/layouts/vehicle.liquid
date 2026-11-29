@@ -1,0 +1,19 @@
+---
+{ "data": { "source": "inventory", "mode": "record", "key": "slug" } }
+---
+<!doctype html>
+<html lang="en">
+{% render "head", title: record.model %}
+<body class="density-{{ site.tokens.density }}">
+  {% render "header", brand: site.brand %}
+  <main class="vehicle">
+    <h1>{{ record.year }} {{ record.make }} {{ record.model }}</h1>
+    <p class="price">{{ record.price | money }}</p>
+    <dl>
+      <dt>Mileage</dt><dd>{{ record.mileage | number }} miles</dd>
+      <dt>Color</dt><dd>{{ record.color }}</dd>
+    </dl>
+    <a class="button" href="/">Back to all vehicles</a>
+  </main>
+</body>
+</html>

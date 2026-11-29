@@ -11,4 +11,9 @@
     <ProjectReference Include="..\Opervia.ThemeKit.Rendering\Opervia.ThemeKit.Rendering.csproj" />
   </ItemGroup>
 
+  <!-- The starter theme ships inside the tool, so `init` works wherever the tool is installed. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\templates\starter\**\*" LogicalName="starter/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "name": "starter",
+  "version": "0.1.0",
+  "tokens": {
+    "color.primary": { "type": "color", "default": "#C8102E" },
+    "color.text": { "type": "color", "default": "#1A1A1A" },
+    "color.background": { "type": "color", "default": "#FFFFFF" },
+    "font.heading": { "type": "font", "options": ["Inter", "Montserrat"], "default": "Inter" },
+    "radius.card": { "type": "length", "default": "8px" },
+    "density": { "type": "choice", "options": ["compact", "comfortable"], "default": "comfortable" }
+  },
+  "brand": {
+    "logo": { "type": "image", "required": true },
+    "tagline": { "type": "text", "maxLength": 80 }
+  },
+  "defaults": {
+    "hero": { "variant": "split", "fields": { "headline": "Find your next car" } }
+  },
+  "guardrails": { "contrast": "AA" }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "hero",
+  "variants": ["split", "full-bleed"],
+  "fields": {
+    "headline": { "type": "text", "maxLength": 70, "default": "Welcome" },
+    "image": { "type": "image", "alt": "required" },
+    "cta_label": { "type": "text", "default": "Browse" },
+    "cta_link": { "type": "link", "default": "/" }
+  }
+}

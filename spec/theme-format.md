@@ -115,12 +115,14 @@ A render that hits a limit stops with a problem naming the limit (see [Render pr
 The `opervia-theme` tool works on one theme folder at a time.
 
 ```text
+opervia-theme init <folder>
 opervia-theme validate <theme>
 opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--out <file>]
 ```
 
 | Command | What it does |
 |---|---|
+| `init` | Creates the starter theme in a new or empty folder: a `home` list layout, a `vehicle` record layout, a `hero` component, three snippets, `assets/theme.css` and a logo, plus sample `site.json` and `data.json` to render with. It never writes into a folder that has anything in it (exit `2`). |
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 

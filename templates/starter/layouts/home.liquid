@@ -1,0 +1,16 @@
+---
+{ "data": { "source": "inventory", "mode": "list", "pageSize": 24 } }
+---
+<!doctype html>
+<html lang="en">
+{% render "head", title: site.brand.tagline %}
+<body class="density-{{ site.tokens.density }}">
+  {% render "header", brand: site.brand %}
+  {% section "hero" %}
+  <main class="grid">
+    {% for record in records %}
+      {% render "vehicle-card", record: record %}
+    {% endfor %}
+  </main>
+</body>
+</html>

@@ -34,3 +34,4 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 22. **`validate` prints nothing to standard output when the theme is valid**, so its output is only problems; the summary line goes to standard error.
 23. **Problem paths for site and data files are the file names**, not paths relative to the theme, since those files usually live outside it.
 24. **`render` validates the whole theme first**, so a problem in an unrelated layout blocks rendering this one. This keeps "renders" and "valid" in step; it may be too strict while a theme is half-built.
+25. **The starter's sample `site.json` and `data.json` sit in the theme folder**, beside `theme.json`, so `render` works right after `init`. They aren't part of the theme format: the loader ignores files it doesn't know. When the dev server (slice 7) needs site and data defaults, these are the natural ones to use.

@@ -1,0 +1,10 @@
+{
+  "tokens": { "color.primary": "#0055AA" },
+  "brand": {
+    "logo": { "url": "/assets/logo.svg", "alt": "Example Motors", "width": 160, "height": 40 },
+    "tagline": "Cars for everyone"
+  },
+  "sections": {
+    "hero": { "variant": "full-bleed", "fields": { "headline": "Spring sale" } }
+  }
+}
