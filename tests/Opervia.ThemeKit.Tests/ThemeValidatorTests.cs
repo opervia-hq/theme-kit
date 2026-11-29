@@ -1,0 +1,279 @@
+using Opervia.ThemeKit.Format;
+
+namespace Opervia.ThemeKit.Tests;
+
+/// <summary>
+/// One test per problem code. Each starts from <see cref="ValidTheme"/>, introduces one defect and
+/// asserts the exact (path, code) list, so removing the check makes the test fail.
+/// Loader codes (theme.missing_manifest, theme.invalid_json, unreadable front matter) are covered in <see cref="ThemeLoaderTests"/>.
+/// </summary>
+public class ThemeValidatorTests
+{
+    private const string Head = """ "formatVersion": 1, "name": "t", "version": "0.1.0" """;
+
+    private const string Tokens = """
+        "color.primary": { "type": "color",  "default": "#C8102E" },
+        "radius.card":   { "type": "length", "default": "8px" },
+        "font.heading":  { "type": "font",   "options": ["Inter", "Open Sans"], "default": "Inter" },
+        "density":       { "type": "choice", "options": ["compact", "comfortable"], "default": "comfortable" }
+        """;
+
+    private const string Defaults = """ "hero": { "variant": "split", "fields": { "headline": "Hi" } } """;
+
+    private const string Variants = """ "split", "full-bleed" """;
+
+    private const string Fields = """
+        "headline": { "type": "text", "maxLength": 70, "default": "Welcome" },
+        "style":    { "type": "choice", "options": ["light", "dark"] }
+        """;
+
+    private const string HomeLayout = """
+        ---
+        { "data": { "source": "inventory", "mode": "list", "pageSize": 24 } }
+        ---
+        {% theme_styles %}
+        {% section "hero" %}
+        """;
+
+    private static string Manifest(string head = Head, string tokens = Tokens, string defaults = Defaults) =>
+        $$"""{ {{head}}, "tokens": { {{tokens}} }, "defaults": { {{defaults}} } }""";
+
+    private static string HeroSchema(string name = "hero", string variants = Variants, string fields = Fields) =>
+        $$"""{ "name": "{{name}}", "variants": [ {{variants}} ], "fields": { {{fields}} } }""";
+
+    private static string FrontMatter(string data) => $"---\n{{ \"data\": {data} }}\n---\n<p></p>\n";
+
+    private static TempTheme ValidTheme() => new TempTheme()
+        .With("theme.json", Manifest())
+        .With("layouts/home.liquid", HomeLayout)
+        .With("components/hero/hero.liquid", "<h1>{{ fields.headline }}</h1>")
+        .With("components/hero/hero.schema.json", HeroSchema());
+
+    private static (string Path, string Code)[] Problems(TempTheme theme) =>
+        ThemeValidator.Validate(ThemeLoader.Load(theme.Root)).Select(p => (p.Path, p.Code)).ToArray();
+
+    private static void AssertProblems(TempTheme theme, params (string Path, string Code)[] expected) =>
+        Assert.That(Problems(theme), Is.EqualTo(expected));
+
+    [Test]
+    public void Valid_theme_has_no_problems()
+    {
+        using var theme = ValidTheme();
+        AssertProblems(theme);
+    }
+
+    [Test]
+    public void Basic_fixture_has_no_problems()
+    {
+        var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "basic-theme");
+        Assert.That(ThemeValidator.Validate(ThemeLoader.Load(path)), Is.Empty);
+    }
+
+    // theme.*
+
+    [Test]
+    public void Theme_missing_layouts()
+    {
+        using var theme = ValidTheme();
+        File.Delete(Path.Combine(theme.Root, "layouts", "home.liquid"));
+        AssertProblems(theme, ("layouts", ProblemCodes.ThemeMissingLayouts));
+    }
+
+    [Test]
+    public void Theme_missing_layouts_is_not_reported_when_the_only_layout_is_unreadable()
+    {
+        using var theme = ValidTheme().With("layouts/home.liquid", "---\n{\n");
+        AssertProblems(theme, ("layouts/home.liquid:1", ProblemCodes.LayoutInvalidFrontMatter));
+    }
+
+    [TestCase(""" "formatVersion": 1, "version": "0.1.0" """, TestName = "Theme_missing_property(name)")]
+    [TestCase(""" "formatVersion": 1, "name": " ", "version": "0.1.0" """, TestName = "Theme_missing_property(blank name)")]
+    [TestCase(""" "formatVersion": 1, "name": "t" """, TestName = "Theme_missing_property(version)")]
+    public void Theme_missing_property(string head)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(head));
+        AssertProblems(theme, ("theme.json", ProblemCodes.ThemeMissingProperty));
+    }
+
+    [TestCase(""" "formatVersion": 2, "name": "t", "version": "0.1.0" """, TestName = "Theme_unsupported_format_version(2)")]
+    [TestCase(""" "name": "t", "version": "0.1.0" """, TestName = "Theme_unsupported_format_version(missing)")]
+    public void Theme_unsupported_format_version(string head)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(head));
+        AssertProblems(theme, ("theme.json", ProblemCodes.ThemeUnsupportedFormatVersion));
+    }
+
+    // token.*
+
+    [TestCase("Color.Primary", TestName = "Token_invalid_name(uppercase)")]
+    [TestCase("color_primary", TestName = "Token_invalid_name(underscore)")]
+    [TestCase("color..primary", TestName = "Token_invalid_name(empty part)")]
+    public void Token_invalid_name(string name)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "{{name}}": { "type": "color", "default": "#fff" } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenInvalidName));
+    }
+
+    [TestCase(""" "type": "colour", "default": "#fff" """, TestName = "Token_invalid_type(unknown)")]
+    [TestCase(""" "default": "#fff" """, TestName = "Token_invalid_type(missing)")]
+    public void Token_invalid_type(string definition)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "color.primary": { {{definition}} } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenInvalidType));
+    }
+
+    [Test]
+    public void Token_missing_default()
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: """ "color.primary": { "type": "color" } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenMissingDefault));
+    }
+
+    [TestCase(""" "type": "choice", "options": ["compact", "comfortable"], "default": "roomy" """, TestName = "Token_default_not_in_options(choice)")]
+    [TestCase(""" "type": "choice", "default": "roomy" """, TestName = "Token_default_not_in_options(choice without options)")]
+    [TestCase(""" "type": "font", "options": ["Inter"], "default": "Arial" """, TestName = "Token_default_not_in_options(font)")]
+    public void Token_default_not_in_options(string definition)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "density": { {{definition}} } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenDefaultNotInOptions));
+    }
+
+    [TestCase("color", "red", TestName = "Token_invalid_default(named color)")]
+    [TestCase("color", "#12345", TestName = "Token_invalid_default(5 hex digits)")]
+    [TestCase("color", "#fff\\n", TestName = "Token_invalid_default(trailing newline)")]
+    [TestCase("length", "8", TestName = "Token_invalid_default(length without unit)")]
+    [TestCase("length", "8pt", TestName = "Token_invalid_default(unsupported unit)")]
+    [TestCase("font", "x</style><script>", TestName = "Token_invalid_default(markup in font)")]
+    [TestCase("font", "Inter; color: red", TestName = "Token_invalid_default(css in font)")]
+    public void Token_invalid_default(string type, string value)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "t": { "type": "{{type}}", "default": "{{value}}" } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenInvalidDefault));
+    }
+
+    [Test]
+    public void Token_invalid_option()
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: """ "density": { "type": "choice", "options": ["compact", "a}</style>"], "default": "compact" } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenInvalidOption));
+    }
+
+    [TestCase("#abc")]
+    [TestCase("#AABBCC")]
+    [TestCase("#aabbcc80")]
+    public void Token_color_forms_are_accepted(string value)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "c": { "type": "color", "default": "{{value}}" } """));
+        AssertProblems(theme);
+    }
+
+    [TestCase("0px")]
+    [TestCase("1.5rem")]
+    [TestCase("2em")]
+    [TestCase("50%")]
+    public void Token_length_forms_are_accepted(string value)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "l": { "type": "length", "default": "{{value}}" } """));
+        AssertProblems(theme);
+    }
+
+    // defaults.*
+
+    [Test]
+    public void Defaults_unknown_section()
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(defaults: """ "footer": { "variant": "plain" } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.DefaultsUnknownSection));
+    }
+
+    [Test]
+    public void Defaults_unknown_variant()
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(defaults: """ "hero": { "variant": "centered" } """));
+        AssertProblems(theme, ("theme.json", ProblemCodes.DefaultsUnknownVariant));
+    }
+
+    // component.*
+
+    [Test]
+    public void Component_missing_template()
+    {
+        using var theme = ValidTheme();
+        File.Delete(Path.Combine(theme.Root, "components", "hero", "hero.liquid"));
+        AssertProblems(theme, ("components/hero/hero.liquid", ProblemCodes.ComponentMissingTemplate));
+    }
+
+    [Test]
+    public void Component_missing_schema()
+    {
+        using var theme = ValidTheme();
+        File.Delete(Path.Combine(theme.Root, "components", "hero", "hero.schema.json"));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentMissingSchema));
+    }
+
+    [Test]
+    public void Component_missing_schema_is_not_reported_when_the_schema_is_unreadable()
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", "{");
+        AssertProblems(theme, ("components/hero/hero.schema.json:1", ProblemCodes.ThemeInvalidJson));
+    }
+
+    [Test]
+    public void Component_name_mismatch()
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(name: "banner"));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentNameMismatch));
+    }
+
+    [Test]
+    public void Component_missing_variants()
+    {
+        using var theme = ValidTheme()
+            .With("theme.json", Manifest(defaults: """ "hero": { } """))
+            .With("components/hero/hero.schema.json", HeroSchema(variants: ""));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentMissingVariants));
+    }
+
+    [Test]
+    public void Component_duplicate_variant()
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(variants: """ "split", "full-bleed", "split" """));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentDuplicateVariant));
+    }
+
+    [TestCase(""" "type": "string" """, TestName = "Component_invalid_field_type(unknown)")]
+    [TestCase(""" "default": "x" """, TestName = "Component_invalid_field_type(missing)")]
+    public void Component_invalid_field_type(string definition)
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: $$""" "headline": { {{definition}} } """));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentInvalidFieldType));
+    }
+
+    [TestCase(""" "type": "choice" """, TestName = "Component_missing_options(none)")]
+    [TestCase(""" "type": "choice", "options": [] """, TestName = "Component_missing_options(empty)")]
+    public void Component_missing_options(string definition)
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: $$""" "style": { {{definition}} } """));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentMissingOptions));
+    }
+
+    // layout.*
+
+    [TestCase(""" { "mode": "list" } """, TestName = "Layout_invalid_front_matter(missing source)")]
+    [TestCase(""" { "source": "inventory" } """, TestName = "Layout_invalid_front_matter(missing mode)")]
+    [TestCase(""" { "source": "inventory", "mode": "grid" } """, TestName = "Layout_invalid_front_matter(unknown mode)")]
+    [TestCase(""" { "source": "inventory", "mode": "record" } """, TestName = "Layout_invalid_front_matter(record without key)")]
+    [TestCase(""" { "source": "inventory", "mode": "list", "pageSize": 0 } """, TestName = "Layout_invalid_front_matter(pageSize 0)")]
+    public void Layout_invalid_front_matter(string data)
+    {
+        using var theme = ValidTheme().With("layouts/inventory.liquid", FrontMatter(data));
+        AssertProblems(theme, ("layouts/inventory.liquid", ProblemCodes.LayoutInvalidFrontMatter));
+    }
+
+    [Test]
+    public void Layout_unknown_section_reports_the_line()
+    {
+        using var theme = ValidTheme().With("layouts/home.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{% section \"hero\" %}\n<main>\n  {%- section 'footer' -%}\n</main>\n");
+        AssertProblems(theme, ("layouts/home.liquid:6", ProblemCodes.LayoutUnknownSection));
+    }
+}

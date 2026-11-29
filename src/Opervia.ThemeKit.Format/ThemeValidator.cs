@@ -1,0 +1,235 @@
+using System.Text.RegularExpressions;
+
+namespace Opervia.ThemeKit.Format;
+
+/// <summary>
+/// Semantic checks on a loaded theme (spec §5.2–5.4). Each problem is raised by exactly one
+/// one-line <c>Add</c> call so a check can be traced to its code and its test.
+/// </summary>
+public static partial class ThemeValidator
+{
+    private const string Manifest = ThemeLoader.ManifestFileName;
+
+    public static IReadOnlySet<string> FieldTypes { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "text", "richtext", "number", "boolean", "choice", "link", "image", "color",
+    };
+
+    /// <summary>Loader problems followed by semantic problems. An empty list means the theme is valid.</summary>
+    public static IReadOnlyList<Problem> Validate(ThemeLoadResult result)
+    {
+        var problems = new List<Problem>(result.Problems);
+        if (result.Theme is { } theme)
+        {
+            // A layout dropped for unreadable front matter is already reported; don't also say there are none.
+            var layoutsUnreadable = result.Problems.Any(p => p.Code == ProblemCodes.LayoutInvalidFrontMatter);
+            problems.AddRange(Validate(theme).Where(p => !(layoutsUnreadable && p.Code == ProblemCodes.ThemeMissingLayouts)));
+        }
+
+        return problems;
+    }
+
+    public static IReadOnlyList<Problem> Validate(Theme theme)
+    {
+        var problems = new List<Problem>();
+        CheckManifest(theme.Manifest, problems);
+        CheckTokens(theme.Manifest, problems);
+        CheckComponents(theme, problems);
+        CheckDefaults(theme, problems);
+        CheckLayouts(theme, problems);
+        return problems;
+    }
+
+    private static void CheckManifest(ThemeManifest manifest, List<Problem> problems)
+    {
+        if (manifest.FormatVersion != 1)
+        {
+            Add(problems, Manifest, ProblemCodes.ThemeUnsupportedFormatVersion, $"\"formatVersion\" must be 1, found {manifest.FormatVersion?.ToString() ?? "none"}.");
+        }
+
+        if (string.IsNullOrWhiteSpace(manifest.Name))
+        {
+            Add(problems, Manifest, ProblemCodes.ThemeMissingProperty, "\"name\" is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(manifest.Version))
+        {
+            Add(problems, Manifest, ProblemCodes.ThemeMissingProperty, "\"version\" is required.");
+        }
+    }
+
+    private static void CheckTokens(ThemeManifest manifest, List<Problem> problems)
+    {
+        foreach (var (name, token) in manifest.Tokens)
+        {
+            if (!TokenValues.IsValidName(name))
+            {
+                Add(problems, Manifest, ProblemCodes.TokenInvalidName, $"Token \"{name}\": names use lowercase letters, digits, dots and hyphens.");
+            }
+
+            if (token.Type is not { } type || !TokenValues.Types.Contains(type))
+            {
+                Add(problems, Manifest, ProblemCodes.TokenInvalidType, $"Token \"{name}\": type must be one of {string.Join(", ", TokenValues.Types)}, found \"{token.Type}\".");
+                continue;
+            }
+
+            if (type is "font" or "choice")
+            {
+                foreach (var option in token.Options ?? [])
+                {
+                    if (!TokenValues.IsWellFormed(type, option))
+                    {
+                        Add(problems, Manifest, ProblemCodes.TokenInvalidOption, $"Token \"{name}\": option \"{option}\" may only use letters, digits, spaces, commas, hyphens and underscores.");
+                    }
+                }
+            }
+
+            if (token.Default is not { } value)
+            {
+                Add(problems, Manifest, ProblemCodes.TokenMissingDefault, $"Token \"{name}\": \"default\" is required.");
+                continue;
+            }
+
+            if (!TokenValues.IsInOptions(token, value))
+            {
+                Add(problems, Manifest, ProblemCodes.TokenDefaultNotInOptions, $"Token \"{name}\": default \"{value}\" is not one of its options.");
+                continue;
+            }
+
+            if (!TokenValues.IsWellFormed(type, value))
+            {
+                Add(problems, Manifest, ProblemCodes.TokenInvalidDefault, $"Token \"{name}\": default \"{value}\" is not a valid {type}.");
+            }
+        }
+    }
+
+    private static void CheckComponents(Theme theme, List<Problem> problems)
+    {
+        foreach (var (name, component) in theme.Components)
+        {
+            var folder = $"components/{name}";
+            if (component.Template is null)
+            {
+                Add(problems, $"{folder}/{name}.liquid", ProblemCodes.ComponentMissingTemplate, $"Component \"{name}\" needs {folder}/{name}.liquid.");
+            }
+
+            if (component.Schema is not { } schema)
+            {
+                // A schema file that exists but failed to parse is already reported as theme.invalid_json.
+                if (component.SchemaPath is null)
+                {
+                    Add(problems, $"{folder}/{name}.schema.json", ProblemCodes.ComponentMissingSchema, $"Component \"{name}\" needs {folder}/{name}.schema.json.");
+                }
+
+                continue;
+            }
+
+            var schemaPath = component.SchemaPath!;
+            if (schema.Name != name)
+            {
+                Add(problems, schemaPath, ProblemCodes.ComponentNameMismatch, $"\"name\" must be \"{name}\" (the folder name), found \"{schema.Name}\".");
+            }
+
+            if (schema.Variants.Count == 0)
+            {
+                Add(problems, schemaPath, ProblemCodes.ComponentMissingVariants, "\"variants\" must list at least one variant.");
+            }
+
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var variant in schema.Variants)
+            {
+                if (!seen.Add(variant))
+                {
+                    Add(problems, schemaPath, ProblemCodes.ComponentDuplicateVariant, $"Variant \"{variant}\" is listed more than once.");
+                }
+            }
+
+            foreach (var (fieldName, field) in schema.Fields)
+            {
+                if (field.Type is not { } type || !FieldTypes.Contains(type))
+                {
+                    Add(problems, schemaPath, ProblemCodes.ComponentInvalidFieldType, $"Field \"{fieldName}\": type must be one of {string.Join(", ", FieldTypes)}, found \"{field.Type}\".");
+                }
+                else if (type == "choice" && field.Options is not { Count: > 0 })
+                {
+                    Add(problems, schemaPath, ProblemCodes.ComponentMissingOptions, $"Field \"{fieldName}\": choice fields need a non-empty \"options\" list.");
+                }
+            }
+        }
+    }
+
+    private static void CheckDefaults(Theme theme, List<Problem> problems)
+    {
+        foreach (var (section, values) in theme.Manifest.Defaults)
+        {
+            if (!theme.Components.TryGetValue(section, out var component))
+            {
+                Add(problems, Manifest, ProblemCodes.DefaultsUnknownSection, $"defaults.{section}: there is no component \"{section}\".");
+                continue;
+            }
+
+            if (values.Variant is { } variant && component.Schema is { } schema && !schema.Variants.Contains(variant))
+            {
+                Add(problems, Manifest, ProblemCodes.DefaultsUnknownVariant, $"defaults.{section}: component \"{section}\" has no variant \"{variant}\".");
+            }
+        }
+    }
+
+    private static void CheckLayouts(Theme theme, List<Problem> problems)
+    {
+        if (theme.Layouts.Count == 0)
+        {
+            Add(problems, "layouts", ProblemCodes.ThemeMissingLayouts, "A theme needs at least one layout in layouts/<name>.liquid.");
+        }
+
+        foreach (var layout in theme.Layouts.Values)
+        {
+            if (layout.FrontMatter.Data is { } data)
+            {
+                CheckDataSource(layout.Path, data, problems);
+            }
+
+            foreach (Match match in SectionTag().Matches(layout.Body))
+            {
+                var section = match.Groups["name"].Value;
+                if (!theme.Components.ContainsKey(section))
+                {
+                    Add(problems, $"{layout.Path}:{LineOf(layout, match.Index)}", ProblemCodes.LayoutUnknownSection, $"{{% section \"{section}\" %}}: there is no component \"{section}\".");
+                }
+            }
+        }
+    }
+
+    private static void CheckDataSource(string path, LayoutDataSource data, List<Problem> problems)
+    {
+        if (string.IsNullOrWhiteSpace(data.Source))
+        {
+            Add(problems, path, ProblemCodes.LayoutInvalidFrontMatter, "\"data.source\" is required.");
+        }
+
+        if (data.Mode is not ("list" or "record"))
+        {
+            Add(problems, path, ProblemCodes.LayoutInvalidFrontMatter, $"\"data.mode\" must be \"list\" or \"record\", found \"{data.Mode}\".");
+        }
+
+        if (data.Mode == "record" && string.IsNullOrWhiteSpace(data.Key))
+        {
+            Add(problems, path, ProblemCodes.LayoutInvalidFrontMatter, "\"data.key\" is required when \"data.mode\" is \"record\".");
+        }
+
+        if (data.PageSize is < 1)
+        {
+            Add(problems, path, ProblemCodes.LayoutInvalidFrontMatter, $"\"data.pageSize\" must be at least 1, found {data.PageSize}.");
+        }
+    }
+
+    private static int LineOf(Layout layout, int index) =>
+        layout.BodyStartLine + layout.Body.AsSpan(0, index).Count('\n');
+
+    private static void Add(List<Problem> problems, string path, string code, string message) =>
+        problems.Add(new Problem(path, code, message));
+
+    /// <summary>The start of <c>{% section "name" %}</c> (or <c>{%- section 'name'</c>).</summary>
+    [GeneratedRegex("""\{%-?\s*section\s+(?:"(?<name>[^"]*)"|'(?<name>[^']*)')""")]
+    private static partial Regex SectionTag();
+}

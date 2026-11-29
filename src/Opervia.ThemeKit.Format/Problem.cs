@@ -9,10 +9,38 @@ public sealed record Problem(string Path, string Code, string Message)
     public override string ToString() => $"{Path}: {Code}: {Message}";
 }
 
-/// <summary>Stable problem codes (AGENTS.md §7).</summary>
+/// <summary>Stable problem codes, documented in <c>spec/theme-format.md</c>.</summary>
 public static class ProblemCodes
 {
     public const string ThemeMissingManifest = "theme.missing_manifest";
     public const string ThemeInvalidJson = "theme.invalid_json";
+    public const string ThemeMissingLayouts = "theme.missing_layouts";
+    public const string ThemeMissingProperty = "theme.missing_property";
+    public const string ThemeUnsupportedFormatVersion = "theme.unsupported_format_version";
+
+    public const string TokenInvalidName = "token.invalid_name";
+    public const string TokenInvalidType = "token.invalid_type";
+    public const string TokenMissingDefault = "token.missing_default";
+    public const string TokenDefaultNotInOptions = "token.default_not_in_options";
+    public const string TokenInvalidDefault = "token.invalid_default";
+    public const string TokenInvalidOption = "token.invalid_option";
+
+    public const string DefaultsUnknownSection = "defaults.unknown_section";
+    public const string DefaultsUnknownVariant = "defaults.unknown_variant";
+
+    public const string ComponentMissingTemplate = "component.missing_template";
+    public const string ComponentMissingSchema = "component.missing_schema";
+    public const string ComponentNameMismatch = "component.name_mismatch";
+    public const string ComponentMissingVariants = "component.missing_variants";
+    public const string ComponentDuplicateVariant = "component.duplicate_variant";
+    public const string ComponentInvalidFieldType = "component.invalid_field_type";
+    public const string ComponentMissingOptions = "component.missing_options";
+
     public const string LayoutInvalidFrontMatter = "layout.invalid_front_matter";
+    public const string LayoutUnknownSection = "layout.unknown_section";
+
+    // Raised from slice 4 (renderer and site resolution).
+    public const string TemplateParseError = "template.parse_error";
+    public const string SiteInvalidTokenValue = "site.invalid_token_value";
+    public const string SiteUnknownSection = "site.unknown_section";
 }

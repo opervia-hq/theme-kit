@@ -78,8 +78,7 @@ public static class ThemeLoader
                 return new Layout(name, path, LayoutFrontMatter.Empty, text, BodyStartLine: 1);
 
             case FrontMatterKind.Unclosed:
-                problems.Add(new Problem($"{path}:1", ProblemCodes.LayoutInvalidFrontMatter,
-                    "Front matter opens with '---' on line 1 but has no closing '---' line."));
+                problems.Add(new Problem($"{path}:1", ProblemCodes.LayoutInvalidFrontMatter, "Front matter opens with '---' on line 1 but has no closing '---' line."));
                 return null;
 
             default:
