@@ -270,10 +270,5 @@ public class ThemeValidatorTests
         AssertProblems(theme, ("layouts/inventory.liquid", ProblemCodes.LayoutInvalidFrontMatter));
     }
 
-    [Test]
-    public void Layout_unknown_section_reports_the_line()
-    {
-        using var theme = ValidTheme().With("layouts/home.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{% section \"hero\" %}\n<main>\n  {%- section 'footer' -%}\n</main>\n");
-        AssertProblems(theme, ("layouts/home.liquid:6", ProblemCodes.LayoutUnknownSection));
-    }
+    // layout.unknown_section and template.* are found by compiling: see ThemeRendererTests.
 }

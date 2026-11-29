@@ -1,0 +1,87 @@
+using System.Text.Json.Nodes;
+using Opervia.ThemeKit.Format;
+
+namespace Opervia.ThemeKit.Rendering;
+
+/// <summary>
+/// The template engine behind the renderer (AGENTS.md §2.8). Everything outside the engine uses only this
+/// interface and the plain types below, so the engine can be replaced; the conformance suite is its contract.
+/// An engine applies the sandbox in AGENTS.md §6 itself: encoded output, neutral <c>raw</c>, the limits it was
+/// created with, and partials served only from <see cref="TemplateRenderRequest.Partials"/>.
+/// </summary>
+public interface ITemplateEngine
+{
+    /// <summary>
+    /// Parses one template. Problems: <c>template.parse_error</c> (path with the line in the file) and
+    /// <c>template.too_large</c>. <see cref="TemplateCompileResult.Template"/> is null when there are problems.
+    /// </summary>
+    TemplateCompileResult Compile(TemplateSource source);
+
+    /// <summary>What a compiled template uses: sections, rendered snippets and the variable paths it reads.</summary>
+    TemplateAnalysis Analyze(ICompiledTemplate template);
+
+    /// <summary>
+    /// Renders a compiled template. Failures are returned as one problem at the template's path:
+    /// <c>render.max_steps_exceeded</c>, <c>render.max_recursion_exceeded</c>, <c>render.max_output_exceeded</c>,
+    /// <c>render.timeout</c> or <c>render.error</c>. Cancelling <paramref name="cancellationToken"/> throws
+    /// <see cref="OperationCanceledException"/> instead.
+    /// </summary>
+    Task<RenderResult> RenderAsync(TemplateRenderRequest request, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Template text to compile.</summary>
+/// <param name="Path">Path relative to the theme root, used in problems, e.g. <c>layouts/home.liquid</c>.</param>
+/// <param name="FirstLine">1-based line in the file where <paramref name="Text"/> starts (after front matter).</param>
+public sealed record TemplateSource(string Path, string Text, int FirstLine = 1);
+
+/// <summary>A template compiled by an <see cref="ITemplateEngine"/>; only that engine can analyze or render it.</summary>
+public interface ICompiledTemplate
+{
+    /// <summary>The <see cref="TemplateSource.Path"/> it was compiled from.</summary>
+    string Path { get; }
+}
+
+public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnlyList<Problem> Problems);
+
+/// <summary>
+/// What a template uses, ignoring content inside <c>{% comment %}</c> and <c>{% raw %}</c>.
+/// </summary>
+/// <param name="Sections">Each <c>{% section "name" %}</c> with a literal name, in source order.</param>
+/// <param name="Snippets">Each <c>{% render "name" %}</c>, in source order.</param>
+/// <param name="Variables">
+/// Distinct paths read under <c>fields</c>, <c>record</c> and <c>site.tokens</c>, sorted, e.g. <c>fields.headline</c>,
+/// <c>record.price</c>, <c>site.tokens.color.primary</c>. A dynamic index ends the path: <c>record[key]</c> is <c>record</c>.
+/// </param>
+public sealed record TemplateAnalysis(
+    IReadOnlyList<TemplateReference> Sections,
+    IReadOnlyList<TemplateReference> Snippets,
+    IReadOnlyList<string> Variables);
+
+/// <summary>A named reference in a template.</summary>
+/// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
+public sealed record TemplateReference(string Name, int? Line);
+
+/// <summary>Everything one render needs. The engine reads nothing else.</summary>
+/// <param name="Model">The template's variables; untrusted data, only JSON (AGENTS.md §6.5).</param>
+/// <param name="Partials">Templates <c>{% render "name" %}</c> may use, keyed by name, e.g. <c>card</c> or <c>components/hero</c>.</param>
+/// <param name="Sections">Looks up <c>{% section "name" %}</c>; null means there is no such section.</param>
+/// <param name="Styles">The markup <c>{% theme_styles %}</c> writes, already validated; written as is.</param>
+public sealed record TemplateRenderRequest(
+    ICompiledTemplate Template,
+    JsonObject Model,
+    IReadOnlyDictionary<string, ICompiledTemplate> Partials,
+    Func<string, SectionContent?> Sections,
+    string Styles);
+
+/// <summary>A section's template and resolved values, rendered in a scope that adds <c>variant</c> and <c>fields</c>.</summary>
+public sealed record SectionContent(ICompiledTemplate Template, string Variant, JsonObject Fields);
+
+/// <summary>Rendered HTML, or the problems that stopped the render.</summary>
+public sealed record RenderResult(string? Html, IReadOnlyList<Problem> Problems)
+{
+    public bool Succeeded => Html is not null;
+
+    public static RenderResult Success(string html) => new(html, []);
+
+    public static RenderResult Failure(Problem problem) => new(null, [problem]);
+}

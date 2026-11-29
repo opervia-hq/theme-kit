@@ -108,7 +108,7 @@ All output is HTML-encoded. Data usually comes from an API the theme author does
 | Items in any list | 10,000 |
 | Time per render | 2 seconds |
 
-A render that hits a limit stops with an error naming the limit; it never hangs.
+A render that hits a limit stops with a problem naming the limit (see [Render problems](#render)); it never hangs.
 
 ## Problems
 
@@ -117,6 +117,7 @@ Every problem has a **path**, a **code** and a **message**.
 - **Path** is relative to the theme root and uses forward slashes. When the line is known it ends in `:line` (1-based), for example `theme.json:4` or `layouts/home.liquid:6`. Line numbers in front matter count from the top of the layout file.
 - **Code** is stable: tools and scripts may depend on it. Messages may change.
 - All problems are errors. A theme is valid when there are none.
+- Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems and `layout.unknown_section`). `opervia-theme validate` reports the problems from all three.
 
 The CLI prints one problem per line and exits `0` (valid), `1` (problems) or `2` (usage error).
 
@@ -165,7 +166,7 @@ The CLI prints one problem per line and exits `0` (valid), `1` (problems) or `2`
 | Code | Raised when | Path |
 |---|---|---|
 | `layout.invalid_front_matter` | Front matter has no closing `---`, is not valid JSON, or breaks a [`data` rule](#layout-front-matter). A layout whose front matter cannot be read is left out of the theme. | the layout, with line when known |
-| `layout.unknown_section` | A layout uses `{% section "name" %}` and there is no component `name`. | the layout, with line |
+| `layout.unknown_section` | A layout, component or snippet uses `{% section "name" %}` and there is no component `name`. Found when compiling, so tags inside `{% comment %}` and `{% raw %}` are not checked; a section whose name is computed is checked only when it renders. | the template, with line |
 | `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
 
@@ -181,3 +182,15 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
 | `site.unknown_section` | `sections` names a component that does not exist. | the site file |
 | `site.unknown_variant` | `sections.<name>.variant` is not one of that component's variants. | the site file |
+
+### Render
+
+A render that fails returns exactly one of these instead of HTML. The path is the layout being rendered, even when the failure happened in a section or snippet it uses; the message says what failed. A layout or record that doesn't exist is reported as "not found" (an HTTP 404 in the dev server), not as a problem.
+
+| Code | Raised when | Path |
+|---|---|---|
+| `render.max_steps_exceeded` | The render did more than 100,000 steps of work (see [Output and limits](#output-and-limits)). | the layout |
+| `render.max_recursion_exceeded` | `{% render %}` and `{% section %}` were nested more than 20 levels deep, for example a snippet that renders itself. | the layout |
+| `render.max_output_exceeded` | The output passed 5,000,000 characters. | the layout |
+| `render.timeout` | The render took longer than 2 seconds. | the layout |
+| `render.error` | Anything else: a list over 10,000 items, `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |

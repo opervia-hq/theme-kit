@@ -4,10 +4,13 @@ using Opervia.ThemeKit.Rendering;
 
 namespace Opervia.ThemeKit.Tests;
 
-/// <summary>Compiling, the custom tags, filters, and data modes (spec §5.4–5.6).</summary>
+/// <summary>The theme-level renderer: compile checks, tags, filters and data modes (spec §5.4–5.6).</summary>
 public class ThemeRendererTests
 {
-    // Compile: template.* problem codes
+    private static (string Path, string Code)[] Codes(IEnumerable<Problem> problems) =>
+        problems.Select(p => (p.Path, p.Code)).ToArray();
+
+    // Compile: template.* and layout.unknown_section
 
     [Test]
     public void Template_parse_error_in_a_layout_reports_the_line_in_the_file()
@@ -27,27 +30,42 @@ public class ThemeRendererTests
     public void Template_parse_error(string file, string source, string expectedPath)
     {
         using var harness = new RenderHarness().With(file, source);
-
-        var result = ThemeRenderer.Compile(harness.Load());
-
-        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { (expectedPath, ProblemCodes.TemplateParseError) }));
+        Assert.That(Codes(harness.CompileProblems()), Is.EqualTo(new[] { (expectedPath, ProblemCodes.TemplateParseError) }));
     }
 
     [Test]
     public void Template_too_large()
     {
         using var harness = new RenderHarness().With("snippets/big.liquid", new string('x', 200 * 1024 + 1));
-
-        var result = ThemeRenderer.Compile(harness.Load());
-
-        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("snippets/big.liquid", ProblemCodes.TemplateTooLarge) }));
+        Assert.That(Codes(harness.CompileProblems()), Is.EqualTo(new[] { ("snippets/big.liquid", ProblemCodes.TemplateTooLarge) }));
     }
 
     [Test]
     public void Template_at_the_size_limit_compiles()
     {
         using var harness = new RenderHarness().With("snippets/big.liquid", new string('x', 200 * 1024));
-        Assert.That(ThemeRenderer.Compile(harness.Load()).Problems, Is.Empty);
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
+    [Test]
+    public void Layout_unknown_section_reports_the_line_in_any_template()
+    {
+        using var harness = new RenderHarness()
+            .With("layouts/home.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{% section \"hero\" %}\n<main>\n  {%- section 'footer' -%}\n</main>\n")
+            .With("snippets/card.liquid", "<p>\n{% section 'sidebar' %}</p>");
+
+        Assert.That(Codes(harness.CompileProblems()), Is.EquivalentTo(new[]
+        {
+            ("layouts/home.liquid:6", ProblemCodes.LayoutUnknownSection),
+            ("snippets/card.liquid:2", ProblemCodes.LayoutUnknownSection),
+        }));
+    }
+
+    [Test]
+    public void Section_tags_in_comments_and_raw_blocks_are_not_checked()
+    {
+        using var harness = new RenderHarness().WithLayout("{% comment %}{% section 'old' %}{% endcomment %}{% raw %}{% section 'doc' %}{% endraw %}");
+        Assert.That(harness.CompileProblems(), Is.Empty);
     }
 
     // Rendering
@@ -57,9 +75,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness();
 
-        var html = await harness.RenderAsync("home");
-
-        Assert.That(html, Is.EqualTo(
+        Assert.That(await harness.RenderHtmlAsync("home"), Is.EqualTo(
             "<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>"
             + "<h1 class=\"split\">Theme headline</h1><a>Browse</a>"
             + "<p>Alpha|$32,990</p><p>Beta|$19.50</p>"));
@@ -70,7 +86,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness();
 
-        var html = await harness.RenderAsync("home", """
+        var html = await harness.RenderHtmlAsync("home", """
             { "tokens": { "color.primary": "#0055AA" },
               "sections": { "hero": { "variant": "full-bleed", "fields": { "headline": "Spring sale" } } } }
             """);
@@ -83,9 +99,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness().With("assets/theme.css", "body{}").WithLayout("{% theme_styles %}");
 
-        var html = await harness.RenderAsync();
-
-        Assert.That(html, Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>\n<link rel=\"stylesheet\" href=\"/assets/theme.css\">"));
+        Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>\n<link rel=\"stylesheet\" href=\"/assets/theme.css\">"));
     }
 
     [Test]
@@ -95,42 +109,50 @@ public class ThemeRendererTests
             .With("components/hero/hero.liquid", "[{{ variant }}|{{ fields.cta }}|{{ site.tokens.density }}|{{ records.size }}|{{ outer }}]")
             .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{% assign outer = 'o' %}{% section 'hero' %}after:{{ variant }}{{ fields.cta }}");
 
-        Assert.That(await harness.RenderAsync(), Is.EqualTo("[split|Browse|comfortable|3|]after:"));
+        Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo("[split|Browse|comfortable|3|]after:"));
     }
 
     [Test]
     public async Task Record_layout_renders_the_matching_record()
     {
         using var harness = new RenderHarness();
-        Assert.That(await harness.RenderAsync("vehicle", recordKey: "c"), Is.EqualTo("<h2>Gamma $1,000</h2>"));
+        Assert.That(await harness.RenderHtmlAsync("vehicle", recordKey: "c"), Is.EqualTo("<h2>Gamma $1,000</h2>"));
     }
 
     [Test]
     public void Record_layout_with_unknown_key_is_not_found()
     {
         using var harness = new RenderHarness();
-        Assert.That(() => harness.RenderAsync("vehicle", recordKey: "zzz"), Throws.InstanceOf<RenderNotFoundException>());
-    }
-
-    [Test]
-    public void Record_layout_without_a_key_fails()
-    {
-        using var harness = new RenderHarness();
-        Assert.That(() => harness.RenderAsync("vehicle"), Throws.TypeOf<RenderException>().With.Message.Contains("record key"));
+        Assert.That(() => harness.RenderAsync("vehicle", recordKey: "zzz"), Throws.TypeOf<RenderNotFoundException>());
     }
 
     [Test]
     public void Unknown_layout_is_not_found()
     {
         using var harness = new RenderHarness();
-        Assert.That(() => harness.RenderAsync("missing"), Throws.InstanceOf<RenderNotFoundException>());
+        Assert.That(() => harness.RenderAsync("missing"), Throws.TypeOf<RenderNotFoundException>());
     }
 
     [Test]
-    public void Data_without_the_layouts_source_fails_clearly()
+    public async Task Record_layout_without_a_key_is_a_render_error()
     {
         using var harness = new RenderHarness();
-        Assert.That(() => harness.RenderAsync("home", data: new JsonObject()), Throws.TypeOf<RenderException>().With.Message.Contains("\"inventory\" list"));
+
+        var result = await harness.RenderAsync("vehicle");
+
+        Assert.That(Codes(result.Problems), Is.EqualTo(new[] { ("layouts/vehicle.liquid", ProblemCodes.RenderError) }));
+        Assert.That(result.Problems[0].Message, Does.Contain("record key"));
+    }
+
+    [Test]
+    public async Task Data_without_the_layouts_source_is_a_render_error()
+    {
+        using var harness = new RenderHarness();
+
+        var result = await harness.RenderAsync("home", data: new JsonObject());
+
+        Assert.That(Codes(result.Problems), Is.EqualTo(new[] { ("layouts/home.liquid", ProblemCodes.RenderError) }));
+        Assert.That(result.Problems[0].Message, Does.Contain("\"inventory\" list"));
     }
 
     [TestCase("{{ 32990 | money }}", "$32,990")]
@@ -145,7 +167,7 @@ public class ThemeRendererTests
     public async Task Filters(string template, string expected)
     {
         using var harness = new RenderHarness().WithLayout(template);
-        Assert.That(await harness.RenderAsync(), Is.EqualTo(expected));
+        Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo(expected));
     }
 
     [Test]
@@ -154,8 +176,8 @@ public class ThemeRendererTests
         using var first = new RenderHarness().With("snippets/card.liquid", "first").WithLayout("{% render 'card' %}");
         using var second = new RenderHarness().With("snippets/card.liquid", "second").WithLayout("{% render 'card' %}");
 
-        Assert.That(await first.RenderAsync(), Is.EqualTo("first"));
-        Assert.That(await second.RenderAsync(), Is.EqualTo("second"));
+        Assert.That(await first.RenderHtmlAsync(), Is.EqualTo("first"));
+        Assert.That(await second.RenderHtmlAsync(), Is.EqualTo("second"));
     }
 
     [Test]
@@ -167,7 +189,7 @@ public class ThemeRendererTests
         var site = SiteResolver.Resolve(theme, SiteConfig.Empty).Site;
         var data = JsonNode.Parse("""{ "inventory": [ { "slug": "s", "year": 2024, "make": "Example", "model": "SUV", "price": 32990 } ] }""")!.AsObject();
 
-        var html = await renderer.RenderAsync("home", site, data);
+        var html = (await renderer.RenderAsync("home", site, data)).Html;
 
         Assert.That(html, Does.Contain("--color-primary:#C8102E;"));
         Assert.That(html, Does.Contain("<h1>Find your next car</h1>"));

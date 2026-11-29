@@ -180,6 +180,10 @@ Verify every Fluid API you use against the installed package (Fluid 3.0 README, 
 
 All problems use one shape: `Problem(Path, Code, Message)`, where `Path` is relative to the theme root (with `:line` for template errors). Codes are stable, dotted and documented in `spec/theme-format.md`, e.g. `theme.missing_manifest`, `theme.missing_layouts`, `theme.invalid_json`, `token.invalid_type`, `token.missing_default`, `token.default_not_in_options`, `component.name_mismatch`, `component.missing_template`, `component.missing_schema`, `component.invalid_field_type`, `component.duplicate_variant`, `layout.invalid_front_matter`, `layout.unknown_section`, `template.parse_error`, `site.invalid_token_value`, `site.unknown_section`.
 
+Render failures are problems too, never engine exceptions, with the rendered template's path: `render.max_steps_exceeded`, `render.max_recursion_exceeded`, `render.max_output_exceeded`, `render.timeout`, `render.error` (anything else, including the collection-size limit). Parse errors stay `template.parse_error` with `path:line`.
+
+A full validation is **load + validate + compile**: `ThemeLoader` (unreadable files), `ThemeValidator` (the JSON contract) and `ThemeRenderer.Compile` (Liquid syntax, template size and `{% section %}` references, found by template analysis). None of the three alone is enough.
+
 The CLI prints one problem per line and exits `0` (valid), `1` (problems), `2` (usage error).
 
 ## 8. Work order (one slice at a time; the human commits each)
@@ -190,7 +194,7 @@ The CLI prints one problem per line and exits `0` (valid), `1` (problems), `2` (
 | 2 | Format models + loader (§5.1–5.4) | Starter theme loads; malformed `theme.json` reports `theme.invalid_json` with path |
 | 3 | Semantic validator (§7) | A test per problem code |
 | 4 | Renderer: compile, sandbox, `section`, `theme_styles`, filters, resolution (§5.5–5.6, §6) | Every §6 rule has a passing test |
-| 5 | CLI `validate` and `render` | `opervia-theme render ./templates/starter --layout home --site site.json --data data.json` writes HTML |
+| 5 | CLI `validate` and `render`. `validate` runs load + validate + compile (§7) and prints every problem from all three | `opervia-theme render ./templates/starter --layout home --site site.json --data data.json` writes HTML |
 | 6 | Starter theme in `templates/starter` + CLI `init` | `init ./my-theme` then `validate ./my-theme` exits 0 |
 | 7 | CLI `dev`: `HttpListener` on `localhost:5555`; `/` → `home`, `/<layout>`, `/<layout>/<key>` for record layouts, `/assets/*`; reload the theme on every request; problems rendered as a readable error page | Editing a template and refreshing shows the change |
 | 8 | Conformance: `spec/conformance/` cases + runner test comparing whitespace-normalised HTML | At least 3 cases (list, record, overrides) pass |

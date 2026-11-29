@@ -1,12 +1,11 @@
-using System.Text.RegularExpressions;
-
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>
-/// Semantic checks on a loaded theme (spec §5.2–5.4). Each problem is raised by exactly one
-/// one-line <c>Add</c> call so a check can be traced to its code and its test.
+/// Semantic checks on a loaded theme's JSON (spec §5.2–5.4). Each problem is raised by exactly one
+/// one-line <c>Add</c> call so a check can be traced to its code and its test. Templates are checked
+/// by compiling them (<c>ThemeRenderer.Compile</c>): a full validation is load + validate + compile.
 /// </summary>
-public static partial class ThemeValidator
+public static class ThemeValidator
 {
     private const string Manifest = ThemeLoader.ManifestFileName;
 
@@ -188,15 +187,6 @@ public static partial class ThemeValidator
             {
                 CheckDataSource(layout.Path, data, problems);
             }
-
-            foreach (Match match in SectionTag().Matches(layout.Body))
-            {
-                var section = match.Groups["name"].Value;
-                if (!theme.Components.ContainsKey(section))
-                {
-                    Add(problems, $"{layout.Path}:{LineOf(layout, match.Index)}", ProblemCodes.LayoutUnknownSection, $"{{% section \"{section}\" %}}: there is no component \"{section}\".");
-                }
-            }
         }
     }
 
@@ -223,13 +213,6 @@ public static partial class ThemeValidator
         }
     }
 
-    private static int LineOf(Layout layout, int index) =>
-        layout.BodyStartLine + layout.Body.AsSpan(0, index).Count('\n');
-
     private static void Add(List<Problem> problems, string path, string code, string message) =>
         problems.Add(new Problem(path, code, message));
-
-    /// <summary>The start of <c>{% section "name" %}</c> (or <c>{%- section 'name'</c>).</summary>
-    [GeneratedRegex("""\{%-?\s*section\s+(?:"(?<name>[^"]*)"|'(?<name>[^']*)')""")]
-    private static partial Regex SectionTag();
 }

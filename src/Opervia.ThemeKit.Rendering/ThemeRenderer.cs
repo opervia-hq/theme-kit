@@ -1,90 +1,100 @@
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
-using Fluid;
 using Opervia.ThemeKit.Format;
 
 namespace Opervia.ThemeKit.Rendering;
 
-/// <summary>Result of <see cref="ThemeRenderer.Compile"/>. <see cref="Renderer"/> is null when any template failed.</summary>
+/// <summary>Result of <see cref="ThemeRenderer.Compile"/>. <see cref="Renderer"/> is null when there are problems.</summary>
 public sealed record RendererCompileResult(ThemeRenderer? Renderer, IReadOnlyList<Problem> Problems);
 
 /// <summary>
-/// Renders one theme's layouts against an already-resolved site (AGENTS.md §5.6) inside the §6 sandbox.
+/// Renders one theme's layouts against an already-resolved site (AGENTS.md §5.6). Knows the theme format, not the
+/// template engine: templates are compiled, analyzed and rendered through <see cref="ITemplateEngine"/>.
 /// Compile once per theme; <see cref="RenderAsync"/> is safe to call concurrently.
 /// </summary>
-public sealed partial class ThemeRenderer
+public sealed class ThemeRenderer
 {
-    /// <summary>Shared and thread-safe (Fluid docs); the custom tags read their per-render state from the context.</summary>
-    private static readonly FluidParser Parser = CreateParser();
-
     private readonly Theme theme;
-    private readonly RenderLimits limits;
-    private readonly IReadOnlyDictionary<string, IFluidTemplate> layouts;
-    private readonly IReadOnlyDictionary<string, IFluidTemplate> components;
-    private readonly TemplateOptions options;
+    private readonly ITemplateEngine engine;
+    private readonly IReadOnlyDictionary<string, ICompiledTemplate> layouts;
+    private readonly IReadOnlyDictionary<string, ICompiledTemplate> components;
+    private readonly IReadOnlyDictionary<string, ICompiledTemplate> partials;
 
-    private ThemeRenderer(Theme theme, RenderLimits limits, Dictionary<string, IFluidTemplate> layouts, Dictionary<string, IFluidTemplate> components)
+    private ThemeRenderer(Theme theme, ITemplateEngine engine, Compiled compiled)
     {
         this.theme = theme;
-        this.limits = limits;
-        this.layouts = layouts;
-        this.components = components;
-        options = new TemplateOptionsBuilder()
-            .WithMaxRecursion(limits.MaxRecursion)
-            .WithMaxSteps(limits.MaxSteps)
-            .WithMaxOutputSize(limits.MaxOutputSize)
-            .WithMaxCollectionSize(limits.MaxCollectionSize)
-            .WithFileProvider(new InMemoryTemplateProvider(theme))
-            .ConfigureFilters(ThemeFilters.Register)
-            .Build();
+        this.engine = engine;
+        layouts = compiled.Layouts;
+        components = compiled.Components;
+        partials = compiled.Partials;
     }
 
     /// <summary>
-    /// Parses every layout, component and snippet. Problems: <c>template.parse_error</c> (with the line in the file)
-    /// and <c>template.too_large</c>.
+    /// Compiles every layout, component and snippet, then checks what they use. Problems: <c>template.parse_error</c>,
+    /// <c>template.too_large</c> and <c>layout.unknown_section</c>. Run after <see cref="ThemeValidator"/>: a full
+    /// validation is load + validate + compile.
     /// </summary>
-    public static RendererCompileResult Compile(Theme theme, RenderLimits? limits = null)
+    public static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
     {
-        limits ??= RenderLimits.Default;
+        engine ??= TemplateEngine.Default;
         var problems = new List<Problem>();
+        var compiled = new Compiled();
 
-        var layouts = new Dictionary<string, IFluidTemplate>(StringComparer.Ordinal);
         foreach (var layout in theme.Layouts.Values)
         {
-            if (TryParse(layout.Body, layout.Path, layout.BodyStartLine, limits, problems) is { } template)
-            {
-                layouts[layout.Name] = template;
-            }
+            Add(compiled.Layouts, layout.Name, new TemplateSource(layout.Path, layout.Body, layout.BodyStartLine));
         }
 
-        var components = new Dictionary<string, IFluidTemplate>(StringComparer.Ordinal);
         foreach (var component in theme.Components.Values)
         {
-            if (component is { Template: { } source, TemplatePath: { } path } && TryParse(source, path, 1, limits, problems) is { } template)
+            if (component is { Template: { } source, TemplatePath: { } path })
             {
-                components[component.Name] = template;
+                Add(compiled.Components, component.Name, new TemplateSource(path, source));
             }
         }
 
-        // Snippets are served to {% render %} as source, but parsed here so their errors surface before any render.
         foreach (var (name, source) in theme.Snippets)
         {
-            TryParse(source, $"snippets/{name}.liquid", 1, limits, problems);
+            Add(compiled.Partials, name, new TemplateSource($"snippets/{name}.liquid", source));
+        }
+
+        foreach (var (name, component) in compiled.Components)
+        {
+            compiled.Partials[$"components/{name}"] = component;
+        }
+
+        foreach (var template in compiled.Layouts.Values.Concat(compiled.Components.Values).Concat(compiled.Partials.Values).Distinct())
+        {
+            foreach (var section in engine.Analyze(template).Sections)
+            {
+                if (!theme.Components.ContainsKey(section.Name))
+                {
+                    var path = section.Line is { } line ? $"{template.Path}:{line}" : template.Path;
+                    problems.Add(new Problem(path, ProblemCodes.LayoutUnknownSection, $"{{% section \"{section.Name}\" %}}: there is no component \"{section.Name}\"."));
+                }
+            }
         }
 
         return problems.Count > 0
             ? new RendererCompileResult(null, problems)
-            : new RendererCompileResult(new ThemeRenderer(theme, limits, layouts, components), problems);
+            : new RendererCompileResult(new ThemeRenderer(theme, engine, compiled), problems);
+
+        void Add(Dictionary<string, ICompiledTemplate> into, string name, TemplateSource source)
+        {
+            var result = engine.Compile(source);
+            problems.AddRange(result.Problems);
+            if (result.Template is { } template)
+            {
+                into[name] = template;
+            }
+        }
     }
 
-    /// <summary>Renders a layout to HTML.</summary>
+    /// <summary>Renders a layout to HTML, or returns the problem that stopped it (path: the layout).</summary>
     /// <param name="data">The data file, e.g. <c>{ "inventory": [ … ] }</c>; untrusted. Needed when the layout declares <c>data</c>.</param>
     /// <param name="recordKey">For <c>record</c> layouts: the value of the layout's <c>data.key</c> property to look up.</param>
     /// <exception cref="RenderNotFoundException">The layout, or the record, does not exist.</exception>
-    /// <exception cref="RenderException">A sandbox limit was hit, the data doesn't fit the layout, or a token value is invalid.</exception>
-    public async Task<string> RenderAsync(string layoutName, ResolvedSite site, JsonObject? data = null, string? recordKey = null, CancellationToken cancellationToken = default)
+    public async Task<RenderResult> RenderAsync(string layoutName, ResolvedSite site, JsonObject? data = null, string? recordKey = null, CancellationToken cancellationToken = default)
     {
         if (!layouts.TryGetValue(layoutName, out var template))
         {
@@ -92,43 +102,37 @@ public sealed partial class ThemeRenderer
         }
 
         var layout = theme.Layouts[layoutName];
-        var model = BuildModel(layout, site, data, recordKey);
-        var state = new RenderState(components, site, BuildStyles(site));
-
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (limits.Timeout > TimeSpan.Zero)
+        var model = BuildModel(layout, site, data, recordKey, out var modelError);
+        var styles = BuildStyles(site, out var stylesError);
+        if ((modelError ?? stylesError) is { } error)
         {
-            deadline.CancelAfter(limits.Timeout);
-        }
-        else
-        {
-            await deadline.CancelAsync();
+            return RenderResult.Failure(new Problem(layout.Path, ProblemCodes.RenderError, error));
         }
 
-        var context = new TemplateContext(model, options) { CancellationToken = deadline.Token };
-        context.AmbientValues[ThemeTags.StateKey] = state;
+        var request = new TemplateRenderRequest(template, model, partials, name => Section(name, site), styles);
+        return await engine.RenderAsync(request, cancellationToken);
+    }
 
-        try
+    private SectionContent? Section(string name, ResolvedSite site)
+    {
+        if (!components.TryGetValue(name, out var template) || !site.Sections.TryGetValue(name, out var section))
         {
-            return await template.RenderAsync(context, HtmlEncoder.Default, isolateContext: true);
+            return null;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+
+        var fields = new JsonObject();
+        foreach (var (fieldName, value) in section.Fields)
         {
-            throw new RenderException($"Rendering layout \"{layoutName}\" took longer than {limits.Timeout.TotalSeconds:0.###} s and was stopped.");
+            fields[fieldName] = value?.DeepClone();
         }
-        catch (FileNotFoundException ex)
-        {
-            throw new RenderException($"Rendering layout \"{layoutName}\" stopped: {{% render \"{ex.Message}\" %}} is not a snippet in this theme.", ex);
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or FluidException)
-        {
-            throw new RenderException($"Rendering layout \"{layoutName}\" stopped: {ex.Message}", ex);
-        }
+
+        return new SectionContent(template, section.Variant, fields);
     }
 
     /// <summary>The dedicated model (AGENTS.md §6.5): only JSON nodes, copied so renders never share or mutate input.</summary>
-    private static JsonObject BuildModel(Layout layout, ResolvedSite site, JsonObject? data, string? recordKey)
+    private static JsonObject BuildModel(Layout layout, ResolvedSite site, JsonObject? data, string? recordKey, out string? error)
     {
+        error = null;
         var tokens = new JsonObject();
         foreach (var (name, value) in site.Tokens)
         {
@@ -150,7 +154,8 @@ public sealed partial class ThemeRenderer
 
         if (data?[source] is not JsonArray collection)
         {
-            throw new RenderException($"Layout \"{layout.Name}\" needs a \"{source}\" list in the data.");
+            error = $"Layout \"{layout.Name}\" needs a \"{source}\" list in the data.";
+            return model;
         }
 
         if (mode == "list")
@@ -162,7 +167,8 @@ public sealed partial class ThemeRenderer
 
         if (recordKey is null)
         {
-            throw new RenderException($"Layout \"{layout.Name}\" shows one record and needs a record key (its \"{declared.Key}\" value).");
+            error = $"Layout \"{layout.Name}\" shows one record and needs a record key (its \"{declared.Key}\" value).";
+            return model;
         }
 
         var match = collection.OfType<JsonObject>().FirstOrDefault(record => record[declared.Key ?? ""] is JsonValue value && value.ToString() == recordKey)
@@ -175,8 +181,9 @@ public sealed partial class ThemeRenderer
     /// <c>&lt;style&gt;:root{--token: value;…}&lt;/style&gt;</c>, then a link to <c>assets/theme.css</c> if the theme has one.
     /// Every name and value is re-checked here (AGENTS.md §6.6), because a host may supply its own <see cref="ResolvedSite"/>.
     /// </summary>
-    private string BuildStyles(ResolvedSite site)
+    private string BuildStyles(ResolvedSite site, out string? error)
     {
+        error = null;
         var css = new StringBuilder("<style>:root{");
         foreach (var (name, token) in theme.Manifest.Tokens)
         {
@@ -187,7 +194,8 @@ public sealed partial class ThemeRenderer
 
             if (!TokenValues.IsValidName(name) || token.Type is not { } type || !TokenValues.IsWellFormed(type, value) || !TokenValues.IsInOptions(token, value))
             {
-                throw new RenderException($"Token \"{name}\" has a value that is not a valid {token.Type}; it was not written into CSS.");
+                error = $"Token \"{name}\" has a value that is not a valid {token.Type}; it was not written into CSS.";
+                return "";
             }
 
             css.Append("--").Append(name.Replace('.', '-')).Append(':').Append(value).Append(';');
@@ -202,77 +210,12 @@ public sealed partial class ThemeRenderer
         return css.ToString();
     }
 
-    private static IFluidTemplate? TryParse(string source, string path, int firstLine, RenderLimits limits, List<Problem> problems)
+    private sealed class Compiled
     {
-        var bytes = Encoding.UTF8.GetByteCount(source);
-        if (bytes > limits.MaxTemplateBytes)
-        {
-            problems.Add(new Problem(path, ProblemCodes.TemplateTooLarge, $"Template is {bytes / 1024} KB; the limit is {limits.MaxTemplateBytes / 1024} KB."));
-            return null;
-        }
+        public Dictionary<string, ICompiledTemplate> Layouts { get; } = new(StringComparer.Ordinal);
+        public Dictionary<string, ICompiledTemplate> Components { get; } = new(StringComparer.Ordinal);
 
-        try
-        {
-            return Parser.Parse(source);
-        }
-        catch (ParseException ex)
-        {
-            var located = ex.Position is { } position ? $"{path}:{position.Line + firstLine - 1}" : path;
-            var column = ex.Position is { } p ? $" (column {p.Column})" : "";
-            var firstLineOfMessage = ex.Message.Split('\n', 2)[0].TrimEnd();
-            problems.Add(new Problem(located, ProblemCodes.TemplateParseError, PositionSuffix().Replace(firstLineOfMessage, "") + column));
-            return null;
-        }
-    }
-
-    private static FluidParser CreateParser()
-    {
-        var parser = new FluidParser();
-        ThemeTags.Register(parser);
-        return parser;
-    }
-
-    /// <summary>Fluid's first message line ends with " at (line:column)"; the problem's path and message carry that instead.</summary>
-    [GeneratedRegex(@"\s+at \(\d+:\d+\)\s*$")]
-    private static partial Regex PositionSuffix();
-
-    /// <summary>
-    /// Serves only this theme's snippets (<c>{% render "name" %}</c>) and component templates
-    /// (<c>{% render "components/name" %}</c>) from memory (AGENTS.md §6.4). Nothing is read from disk,
-    /// and any other name, including <c>../</c> paths, is not found.
-    /// </summary>
-    private sealed class InMemoryTemplateProvider : ITemplateFileProvider
-    {
-        private readonly Dictionary<string, string> sources = new(StringComparer.Ordinal);
-
-        public InMemoryTemplateProvider(Theme theme)
-        {
-            foreach (var (name, source) in theme.Snippets)
-            {
-                sources[$"{name}.liquid"] = source;
-            }
-
-            foreach (var component in theme.Components.Values)
-            {
-                if (component.Template is { } source)
-                {
-                    sources[$"components/{component.Name}.liquid"] = source;
-                }
-            }
-        }
-
-        public ValueTask<TemplateSourceInfo> GetFileInfoAsync(string subpath, TemplateContext context, CancellationToken cancellationToken)
-        {
-            if (!sources.TryGetValue(subpath, out var source))
-            {
-                return ValueTask.FromResult<TemplateSourceInfo>(null!);
-            }
-
-            var bytes = Encoding.UTF8.GetBytes(source);
-            return ValueTask.FromResult(new TemplateSourceInfo(
-                DateTimeOffset.UnixEpoch,
-                _ => ValueTask.FromResult<Stream>(new MemoryStream(bytes, writable: false)),
-                subpath));
-        }
+        /// <summary>What <c>{% render %}</c> may use: snippets by name, components as <c>components/name</c>.</summary>
+        public Dictionary<string, ICompiledTemplate> Partials { get; } = new(StringComparer.Ordinal);
     }
 }

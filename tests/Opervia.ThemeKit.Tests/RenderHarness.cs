@@ -67,10 +67,13 @@ internal sealed class RenderHarness : IDisposable
 
     public ThemeRenderer Compile(RenderLimits? limits = null)
     {
-        var compiled = ThemeRenderer.Compile(Load(), limits);
+        var compiled = ThemeRenderer.Compile(Load(), limits is null ? null : TemplateEngine.Create(limits));
         Assert.That(compiled.Problems, Is.Empty, "the test theme should compile");
         return compiled.Renderer!;
     }
+
+    /// <summary>Compile problems for the theme as it is now.</summary>
+    public IReadOnlyList<Problem> CompileProblems() => ThemeRenderer.Compile(Load()).Problems;
 
     public ResolvedSite Site(string siteJson = "{}")
     {
@@ -79,8 +82,16 @@ internal sealed class RenderHarness : IDisposable
         return resolution.Site;
     }
 
-    public Task<string> RenderAsync(string layout = "t", string siteJson = "{}", JsonObject? data = null, string? recordKey = null, RenderLimits? limits = null) =>
+    public Task<RenderResult> RenderAsync(string layout = "t", string siteJson = "{}", JsonObject? data = null, string? recordKey = null, RenderLimits? limits = null) =>
         Compile(limits).RenderAsync(layout, Site(siteJson), data ?? Inventory(), recordKey);
+
+    /// <summary>Renders and asserts success.</summary>
+    public async Task<string> RenderHtmlAsync(string layout = "t", string siteJson = "{}", JsonObject? data = null, string? recordKey = null)
+    {
+        var result = await RenderAsync(layout, siteJson, data, recordKey);
+        Assert.That(result.Problems, Is.Empty, "the render should succeed");
+        return result.Html!;
+    }
 
     public void Dispose() => Theme.Dispose();
 }

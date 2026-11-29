@@ -2,10 +2,10 @@ using System.Globalization;
 using Fluid;
 using Fluid.Values;
 
-namespace Opervia.ThemeKit.Rendering;
+namespace Opervia.ThemeKit.Rendering.FluidEngine;
 
 /// <summary>The theme filters (spec §5.5) and the neutralized <c>raw</c> filter (AGENTS.md §6.2).</summary>
-internal static class ThemeFilters
+internal static class FluidFilters
 {
     /// <summary>en-US number formatting, built explicitly so output doesn't depend on the machine's ICU data.</summary>
     private static readonly NumberFormatInfo UsFormat = new()

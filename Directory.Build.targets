@@ -1,0 +1,12 @@
+<Project>
+
+  <!--
+    Parlot (Fluid's parser library) adds `global using static Parlot.Fluent.Parsers;` to every project that
+    references it, even transitively. Remove it: only the Fluid adapter may use engine types (AGENTS.md §2.8).
+    This is a .targets file because the package's props are imported after Directory.Build.props.
+  -->
+  <ItemGroup>
+    <Using Remove="Parlot.Fluent.Parsers" />
+  </ItemGroup>
+
+</Project>

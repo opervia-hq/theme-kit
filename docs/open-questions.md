@@ -11,7 +11,7 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 5. **`length` tokens are non-negative.** Negative lengths (e.g. `-1px`) are rejected.
 6. **Brand field types are not checked.** §5.2 shows `image` and `text` but doesn't list the allowed types.
 7. **Values are not checked against their field or brand type**: a `number` field with `"default": "ten"`, a site field value of the wrong type, or text longer than `maxLength`. Field names in theme `defaults` and site `sections` are not checked against the schema either. Only `"required": true` on brand slots is enforced (`site.missing_brand`).
-8. **`layout.unknown_section` checks layouts only**, by text match. A section tag in a component or snippet, or inside `{% comment %}`/`{% raw %}`, is not treated specially. At render time an unknown section is an error wherever it appears.
+8. ~~**`layout.unknown_section` checks layouts only**, by text match.~~ **Resolved:** the text match is gone. Compiling analyzes every layout, component and snippet through `ITemplateEngine`, so section tags are found in all templates and ignored inside `{% comment %}` and `{% raw %}`. The code keeps its `layout.` name because codes are stable, though it now applies to components and snippets too.
 
 ## Rendering
 
@@ -23,3 +23,6 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 14. **Non-ASCII text is written as character references** (`é` → `&#xE9;`) because output uses `HtmlEncoder.Default` (AGENTS.md §6.1). It is valid HTML, but larger and harder to read in source.
 15. **Record lookup compares text**: `record` layouts match the request key against the string form of each record's `data.key` value, so `2024` matches the number `2024`. The first match wins.
 16. **Token values are checked once per render, up front**, so a host-supplied invalid token fails the render even if that layout doesn't use `{% theme_styles %}`.
+17. **Render problems point at the layout**, not the section or snippet where the failure happened; the message carries the detail. Fluid doesn't report which partial was running when a limit was hit.
+18. **Unknown snippets are found only at render time** (`render.error`). Analysis already lists every `{% render %}` name, so compiling could report them; that needs a new code (e.g. `template.unknown_snippet`).
+19. **The collection-size limit is `render.error`**, since there is no dedicated code for it.

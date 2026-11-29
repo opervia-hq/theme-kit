@@ -5,40 +5,53 @@ using Opervia.ThemeKit.Rendering;
 
 namespace Opervia.ThemeKit.Tests;
 
-/// <summary>AGENTS.md §6: every sandbox and safety rule has a test here, grouped by rule number.</summary>
+/// <summary>
+/// AGENTS.md §6: every sandbox and safety rule has a test here, grouped by rule number.
+/// Rules 1–4 are engine behaviour and go through <see cref="ITemplateEngine"/> only; rules 5–6 belong to the theme renderer.
+/// </summary>
 public class SandboxTests
 {
     private const string Script = "<script>alert(1)</script>";
     private const string Escaped = "&lt;script&gt;alert(1)&lt;/script&gt;";
 
-    private static JsonObject DataWith(string value) =>
-        new() { ["inventory"] = new JsonArray(new JsonObject { ["slug"] = "a", ["model"] = value, ["price"] = 1 }) };
+    private static JsonObject Model(string json) => JsonNode.Parse(json)!.AsObject();
+
+    /// <summary>Renders and asserts it was stopped quickly with exactly one problem at the template's path.</summary>
+    private static async Task<Problem> AssertStops(EngineHarness engine, string template, string expectedCode, JsonObject? model = null)
+    {
+        var watch = Stopwatch.StartNew();
+        var result = await Task.Run(() => engine.RenderAsync(template, model));
+
+        Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "a stopped render must not hang");
+        Assert.That(result.Html, Is.Null);
+        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", expectedCode) }));
+        return result.Problems[0];
+    }
 
     // §6.1 Encode all output.
 
     [Test]
-    public async Task Rule1_script_in_record_data_renders_escaped()
+    public async Task Rule1_script_in_model_data_renders_escaped()
     {
-        using var harness = new RenderHarness();
+        var html = await new EngineHarness().RenderHtmlAsync("{{ record.model }}|{{ site.brand.tagline }}", Model($$"""
+            { "record": { "model": "{{Script.Replace("/", "\\/")}}" }, "site": { "brand": { "tagline": "{{Script.Replace("/", "\\/")}}" } } }
+            """));
 
-        var html = await harness.RenderAsync("home", data: DataWith(Script));
-
-        Assert.That(html, Does.Contain(Escaped));
-        Assert.That(html, Does.Not.Contain("<script"));
+        Assert.That(html, Is.EqualTo($"{Escaped}|{Escaped}"));
     }
 
     [Test]
-    public async Task Rule1_script_in_site_values_renders_escaped()
+    public async Task Rule1_script_in_section_fields_renders_escaped()
     {
-        using var harness = new RenderHarness().WithLayout("{{ site.brand.tagline }}{% section 'hero' %}");
+        var engine = new EngineHarness().WithSection("hero", "{{ fields.headline }}", fields: new JsonObject { ["headline"] = Script });
+        Assert.That(await engine.RenderHtmlAsync("{% section 'hero' %}"), Is.EqualTo(Escaped));
+    }
 
-        var html = await harness.RenderAsync(siteJson: $$"""
-            { "brand": { "tagline": "{{Script.Replace("/", "\\/")}}" },
-              "sections": { "hero": { "fields": { "headline": "{{Script.Replace("/", "\\/")}}" } } } }
-            """);
-
-        Assert.That(html, Does.Not.Contain("<script"));
-        Assert.That(html.Split(Escaped).Length - 1, Is.EqualTo(2));
+    [Test]
+    public async Task Rule1_script_passed_to_a_snippet_renders_escaped()
+    {
+        var engine = new EngineHarness().WithPartial("card", "{{ value }}");
+        Assert.That(await engine.RenderHtmlAsync("{% render 'card', value: x %}", new JsonObject { ["x"] = Script }), Is.EqualTo(Escaped));
     }
 
     // §6.2 Neutralize raw.
@@ -46,106 +59,78 @@ public class SandboxTests
     [Test]
     public async Task Rule2_raw_filter_does_not_bypass_encoding()
     {
-        using var harness = new RenderHarness().WithLayout("{% for r in records %}{{ r.model | raw }}{% endfor %}")
-            .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{% for r in records %}{{ r.model | raw }}{% endfor %}");
-
-        Assert.That(await harness.RenderAsync(data: DataWith(Script)), Is.EqualTo(Escaped));
+        Assert.That(await new EngineHarness().RenderHtmlAsync("{{ x | raw }}", new JsonObject { ["x"] = Script }), Is.EqualTo(Escaped));
     }
 
-    // §6.3 Limits. Each must fail fast with a clear RenderException, never hang.
-
-    private static async Task<RenderException> AssertStops(RenderHarness harness, RenderLimits? limits = null)
-    {
-        var watch = Stopwatch.StartNew();
-        var exception = await Task.Run(async () =>
-        {
-            try
-            {
-                await harness.RenderAsync(limits: limits);
-                return null;
-            }
-            catch (RenderException ex)
-            {
-                return ex;
-            }
-        });
-
-        Assert.That(exception, Is.Not.Null, "the render should have been stopped");
-        Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "a stopped render must not hang");
-        return exception!;
-    }
+    // §6.3 Limits: each stops the render with its own problem code, never hangs.
 
     [Test]
     public async Task Rule3_snippet_that_renders_itself_hits_max_recursion()
     {
-        using var harness = new RenderHarness().With("snippets/loop.liquid", "{% render 'loop' %}").WithLayout("{% render 'loop' %}");
-        Assert.That((await AssertStops(harness)).Message, Does.Contain("recursion"));
+        var engine = new EngineHarness().WithPartial("loop", "{% render 'loop' %}");
+        await AssertStops(engine, "{% render 'loop' %}", ProblemCodes.RenderMaxRecursionExceeded);
+    }
+
+    [Test]
+    public async Task Rule3_section_that_renders_itself_hits_max_recursion()
+    {
+        var engine = new EngineHarness().WithSection("hero", "x{% section 'hero' %}");
+        await AssertStops(engine, "{% section 'hero' %}", ProblemCodes.RenderMaxRecursionExceeded);
     }
 
     [TestCase(15, true, TestName = "Rule3_max_recursion_is_20(15 levels render)")]
     [TestCase(25, false, TestName = "Rule3_max_recursion_is_20(25 levels stop)")]
     public async Task Rule3_max_recursion_is_20(int depth, bool renders)
     {
-        using var harness = new RenderHarness()
-            .With("snippets/nest.liquid", $"{{% if level < {depth} %}}{{% assign next = level | plus: 1 %}}{{% render 'nest', level: next %}}{{% else %}}deep{{% endif %}}")
-            .WithLayout("{% render 'nest', level: 1 %}");
+        var engine = new EngineHarness().WithPartial("nest", $"{{% if level < {depth} %}}{{% assign next = level | plus: 1 %}}{{% render 'nest', level: next %}}{{% else %}}deep{{% endif %}}");
+        const string template = "{% render 'nest', level: 1 %}";
 
         if (renders)
         {
-            Assert.That(await harness.RenderAsync(), Is.EqualTo("deep"));
+            Assert.That(await engine.RenderHtmlAsync(template), Is.EqualTo("deep"));
         }
         else
         {
-            Assert.That((await AssertStops(harness)).Message, Does.Contain("recursion"));
+            await AssertStops(engine, template, ProblemCodes.RenderMaxRecursionExceeded);
         }
-    }
-
-    [Test]
-    public async Task Rule3_component_that_renders_its_own_section_hits_max_recursion()
-    {
-        using var harness = new RenderHarness().With("components/hero/hero.liquid", "x{% section 'hero' %}").WithLayout("{% section 'hero' %}");
-        Assert.That((await AssertStops(harness)).Message, Does.Contain("recursion"));
     }
 
     [Test]
     public async Task Rule3_nested_loops_hit_max_steps()
     {
-        using var harness = new RenderHarness().WithLayout("{% for i in (1..1000) %}{% for j in (1..1000) %}{% endfor %}{% endfor %}");
-        Assert.That((await AssertStops(harness)).Message, Does.Contain("100000 steps"));
+        var problem = await AssertStops(new EngineHarness(), "{% for i in (1..1000) %}{% for j in (1..1000) %}{% endfor %}{% endfor %}", ProblemCodes.RenderMaxStepsExceeded);
+        Assert.That(problem.Message, Does.Contain("100000 steps"));
     }
 
     [Test]
     public async Task Rule3_huge_output_hits_max_output_size()
     {
         // 6 MB of output in under 100,000 steps.
-        using var harness = new RenderHarness().WithLayout("{% assign s = 'xxxxxxxxxx' %}{% for i in (1..3) %}{% assign s = s | append: s | append: s | append: s | append: s | append: s | append: s | append: s | append: s | append: s %}{% endfor %}{% for i in (1..600) %}{{ s }}{% endfor %}");
-        Assert.That((await AssertStops(harness)).Message, Does.Contain("output size"));
+        const string template = "{% assign s = 'xxxxxxxxxx' %}{% for i in (1..3) %}{% assign s = s | append: s | append: s | append: s | append: s | append: s | append: s | append: s | append: s | append: s %}{% endfor %}{% for i in (1..600) %}{{ s }}{% endfor %}";
+        await AssertStops(new EngineHarness(), template, ProblemCodes.RenderMaxOutputExceeded);
     }
 
     [Test]
     public async Task Rule3_huge_collection_hits_max_collection_size()
     {
-        using var harness = new RenderHarness().WithLayout("{{ (1..20000) | size }}");
-        Assert.That((await AssertStops(harness)).Message, Does.Contain("collection size"));
+        var problem = await AssertStops(new EngineHarness(), "{{ (1..20000) | size }}", ProblemCodes.RenderError);
+        Assert.That(problem.Message, Does.Contain("10000 items"));
     }
 
     [Test]
     public void Rule3_template_source_over_200_KB_is_refused_at_compile()
     {
-        using var harness = new RenderHarness().WithLayout(new string('x', 200 * 1024 + 1));
+        var result = TemplateEngine.Default.Compile(new TemplateSource("layouts/t.liquid", new string('x', 200 * 1024 + 1)));
 
-        var result = ThemeRenderer.Compile(harness.Load());
-
-        Assert.That(result.Renderer, Is.Null);
-        Assert.That(result.Problems.Single().Code, Is.EqualTo(ProblemCodes.TemplateTooLarge));
+        Assert.That(result.Template, Is.Null);
+        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.TemplateTooLarge) }));
     }
 
     [Test]
     public async Task Rule3_render_past_its_deadline_is_stopped()
     {
-        using var harness = new RenderHarness().WithLayout("{% for i in (1..10) %}{{ i }}{% endfor %}");
-        var stopped = await AssertStops(harness, RenderLimits.Default with { Timeout = TimeSpan.Zero });
-        Assert.That(stopped.Message, Does.Contain("took longer than"));
+        var engine = new EngineHarness(RenderLimits.Default with { Timeout = TimeSpan.Zero });
+        await AssertStops(engine, "{% for i in (1..10) %}{{ i }}{% endfor %}", ProblemCodes.RenderTimeout);
     }
 
     [Test]
@@ -161,31 +146,31 @@ public class SandboxTests
     [Test]
     public void Rule3_caller_cancellation_is_not_reported_as_a_timeout()
     {
-        using var harness = new RenderHarness().WithLayout("{% for i in (1..10) %}{{ i }}{% endfor %}");
-        var renderer = harness.Compile();
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
 
-        Assert.That(() => renderer.RenderAsync("t", harness.Site(), cancellationToken: cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
+        Assert.That(() => new EngineHarness().RenderAsync("{{ 1 }}", cancellationToken: cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
     }
 
-    // §6.4 File access: only this theme's snippets and component templates, from memory.
+    // §6.4 File access: {% render %} sees only the partials in the request, from memory.
 
-    [TestCase("../outside", TestName = "Rule4_render_cannot_leave_the_theme(parent)")]
-    [TestCase("../snippets/card", TestName = "Rule4_render_cannot_leave_the_theme(dot dot inside)")]
-    [TestCase("theme.json", TestName = "Rule4_render_cannot_read_theme_files(theme.json)")]
-    [TestCase("layouts/home", TestName = "Rule4_render_cannot_read_theme_files(layout)")]
-    public async Task Rule4_render_only_sees_snippets_and_components(string name)
+    [TestCase("../outside", TestName = "Rule4_render_cannot_leave_the_partials(parent)")]
+    [TestCase("../snippets/card", TestName = "Rule4_render_cannot_leave_the_partials(dot dot inside)")]
+    [TestCase("theme.json", TestName = "Rule4_render_cannot_leave_the_partials(theme.json)")]
+    [TestCase("layouts/home", TestName = "Rule4_render_cannot_leave_the_partials(layout)")]
+    public async Task Rule4_render_only_sees_the_given_partials(string name)
     {
-        using var harness = new RenderHarness().WithLayout($"{{% render '{name}' %}}");
-        File.WriteAllText(Path.Combine(harness.Theme.Root, "..", "outside.liquid"), "SECRET");
+        var outside = Path.Combine(TestContext.CurrentContext.WorkDirectory, "outside.liquid");
+        File.WriteAllText(outside, "SECRET");
         try
         {
-            Assert.That((await AssertStops(harness)).Message, Does.Contain("is not a snippet"));
+            var engine = new EngineHarness().WithPartial("card", "card");
+            var problem = await AssertStops(engine, $"{{% render '{name}' %}}", ProblemCodes.RenderError);
+            Assert.That(problem.Message, Does.Contain("no such snippet"));
         }
         finally
         {
-            File.Delete(Path.Combine(harness.Theme.Root, "..", "outside.liquid"));
+            File.Delete(outside);
         }
     }
 
@@ -196,8 +181,7 @@ public class SandboxTests
         File.WriteAllText(outside, "SECRET");
         try
         {
-            using var harness = new RenderHarness().WithLayout($"{{% render '{outside.Replace('\\', '/').Replace(".liquid", "")}' %}}");
-            Assert.That((await AssertStops(harness)).Message, Does.Contain("is not a snippet"));
+            await AssertStops(new EngineHarness(), $"{{% render '{outside.Replace('\\', '/').Replace(".liquid", "")}' %}}", ProblemCodes.RenderError);
         }
         finally
         {
@@ -206,23 +190,23 @@ public class SandboxTests
     }
 
     [Test]
-    public async Task Rule4_snippets_are_read_from_memory_not_disk()
+    public async Task Rule4_given_partials_render()
     {
-        using var harness = new RenderHarness().WithLayout("{% render 'card', record: records[0] %}{% render 'later' %}");
-        var renderer = harness.Compile();
-        harness.With("snippets/later.liquid", "ADDED AFTER COMPILE");
-
-        Assert.That(() => renderer.RenderAsync("t", harness.Site(), RenderHarness.Inventory()), Throws.TypeOf<RenderException>().With.Message.Contains("is not a snippet"));
+        var engine = new EngineHarness().WithPartial("card", "[{{ v }}]").WithPartial("components/hero", "hero");
+        Assert.That(await engine.RenderHtmlAsync("{% render 'card', v: 1 %}{% render 'components/hero' %}"), Is.EqualTo("[1]hero"));
     }
 
     [Test]
-    public async Task Rule4_snippets_and_components_can_be_rendered()
+    public async Task Rule4_partials_come_from_each_request_not_a_shared_cache()
     {
-        using var harness = new RenderHarness().WithLayout("{% render 'card', record: r %}{% render 'components/hero' %}");
-        Assert.That(await harness.RenderAsync(), Is.EqualTo("<p>|</p><h1 class=\"\"></h1><a></a>"));
+        var first = new EngineHarness().WithPartial("card", "first");
+        var second = new EngineHarness().WithPartial("card", "second");
+
+        Assert.That(await first.RenderHtmlAsync("{% render 'card' %}"), Is.EqualTo("first"));
+        Assert.That(await second.RenderHtmlAsync("{% render 'card' %}"), Is.EqualTo("second"));
     }
 
-    // §6.5 Model boundary: a dedicated JsonObject, no .NET members, no shared state between renders.
+    // §6.5 Model boundary (theme renderer): a dedicated JsonObject, no .NET objects, no shared state between renders.
 
     [Test]
     public async Task Rule5_templates_cannot_reach_dotnet_objects()
@@ -230,7 +214,7 @@ public class SandboxTests
         using var harness = new RenderHarness()
             .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n[{{ site.Count }}{{ site.GetType }}{{ site.tokens.Options }}{{ records.Options }}{{ records.Root.Options }}{{ site.brand.Parent.Parent.Parent }}]");
 
-        Assert.That(await harness.RenderAsync(), Is.EqualTo("[]"));
+        Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo("[]"));
     }
 
     [Test]
@@ -242,7 +226,7 @@ public class SandboxTests
         var data = RenderHarness.Inventory();
         data["secret"] = "do-not-render";
 
-        var html = await harness.RenderAsync(data: data);
+        var html = await harness.RenderHtmlAsync(data: data);
 
         Assert.That(html, Does.Contain("Alpha"));
         Assert.That(html, Does.Not.Contain("do-not-render"));
@@ -260,7 +244,7 @@ public class SandboxTests
         var first = await renderer.RenderAsync("home", site, data);
         var second = await renderer.RenderAsync("home", site, data);
 
-        Assert.That(second, Is.EqualTo(first));
+        Assert.That(second.Html, Is.EqualTo(first.Html));
         Assert.That(data.ToJsonString(), Is.EqualTo(before));
     }
 
@@ -273,21 +257,25 @@ public class SandboxTests
         var theme = harness.Load();
         var resolution = SiteResolver.Resolve(theme, SiteLoader.Parse("""{ "tokens": { "color.primary": "#fff;}<\/style><script>x" } }""").Site!);
 
-        var html = await ThemeRenderer.Compile(theme).Renderer!.RenderAsync("t", resolution.Site);
+        var result = await ThemeRenderer.Compile(theme).Renderer!.RenderAsync("t", resolution.Site);
 
         Assert.That(resolution.Problems.Single().Code, Is.EqualTo(ProblemCodes.SiteInvalidTokenValue));
-        Assert.That(html, Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>"));
+        Assert.That(result.Html, Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>"));
     }
 
     [TestCase("color.primary", "#fff;}</style><script>x", TestName = "Rule6_host_supplied_token_is_rechecked(markup)")]
     [TestCase("color.primary", "red", TestName = "Rule6_host_supplied_token_is_rechecked(wrong type)")]
     [TestCase("density", "roomy", TestName = "Rule6_host_supplied_token_is_rechecked(not in options)")]
-    public void Rule6_host_supplied_token_is_rechecked(string token, string value)
+    public async Task Rule6_host_supplied_token_is_rechecked(string token, string value)
     {
         using var harness = new RenderHarness().WithLayout("{% theme_styles %}");
         var site = harness.Site();
         var tampered = site with { Tokens = new Dictionary<string, string>(site.Tokens) { [token] = value } };
 
-        Assert.That(() => harness.Compile().RenderAsync("t", tampered), Throws.TypeOf<RenderException>().With.Message.Contains($"Token \"{token}\""));
+        var result = await harness.Compile().RenderAsync("t", tampered);
+
+        Assert.That(result.Html, Is.Null);
+        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.RenderError) }));
+        Assert.That(result.Problems[0].Message, Does.Contain($"Token \"{token}\""));
     }
 }

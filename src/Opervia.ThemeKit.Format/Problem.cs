@@ -43,6 +43,13 @@ public static class ProblemCodes
     public const string TemplateParseError = "template.parse_error";
     public const string TemplateTooLarge = "template.too_large";
 
+    // Raised when a render fails.
+    public const string RenderMaxStepsExceeded = "render.max_steps_exceeded";
+    public const string RenderMaxRecursionExceeded = "render.max_recursion_exceeded";
+    public const string RenderMaxOutputExceeded = "render.max_output_exceeded";
+    public const string RenderTimeout = "render.timeout";
+    public const string RenderError = "render.error";
+
     // Raised when a site's values are read and resolved against a theme.
     public const string SiteInvalidJson = "site.invalid_json";
     public const string SiteUnknownToken = "site.unknown_token";
