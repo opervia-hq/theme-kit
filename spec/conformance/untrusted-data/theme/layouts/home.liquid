@@ -1,0 +1,22 @@
+---
+{ "data": { "source": "inventory", "mode": "list" } }
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Untrusted data</title>
+  {% theme_styles %}
+</head>
+<body>
+  {% section "promo" %}
+  {% for record in records %}
+    <article title="{{ record.make }}">
+      <h2>{{ record.model }}</h2>
+      <p class="raw">{{ record.model | raw }}</p>
+      <a href="{{ record.website | safe_url }}">Dealer site</a>
+      {% capture label %}<b>{{ record.model }}</b>{% endcapture %}
+      <p class="captured">{{ label }}</p>
+    </article>
+  {% endfor %}
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "formatVersion": 1,
+  "name": "conformance-overrides",
+  "version": "1.0.0",
+  "tokens": {
+    "color.primary": { "type": "color", "default": "#C8102E" },
+    "radius.card": { "type": "length", "default": "8px" },
+    "density": { "type": "choice", "options": ["compact", "comfortable"], "default": "comfortable" }
+  },
+  "defaults": {
+    "hero": {
+      "variant": "full-bleed",
+      "fields": { "headline": "Theme headline", "subhead": "Theme subhead" }
+    }
+  }
+}

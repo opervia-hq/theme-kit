@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Untrusted data</title>
+  <style>:root{--color-primary:#C8102E;}</style>
+</head>
+<body>
+  <section class="promo">
+    <h1>&lt;img src=x onerror=alert(1)&gt;</h1>
+    <a href="/offers">See offers</a>
+  </section>
+  <article title="&quot;Quoted&quot; &amp; &#x27;single&#x27;">
+    <h2>&lt;script&gt;alert(1)&lt;/script&gt;</h2>
+    <p class="raw">&lt;script&gt;alert(1)&lt;/script&gt;</p>
+    <a href="">Dealer site</a>
+    <p class="captured"><b>&lt;script&gt;alert(1)&lt;/script&gt;</b></p>
+  </article>
+  <article title="Example">
+    <h2>Sedan</h2>
+    <p class="raw">Sedan</p>
+    <a href="https://example.com/dealer">Dealer site</a>
+    <p class="captured"><b>Sedan</b></p>
+  </article>
+</body>
+</html>

@@ -1,0 +1,7 @@
+{
+  "name": "banner",
+  "variants": ["slim", "tall"],
+  "fields": {
+    "message": { "type": "text", "default": "Schema message" }
+  }
+}

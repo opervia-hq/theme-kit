@@ -1,0 +1,204 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Opervia.ThemeKit.Format;
+using Opervia.ThemeKit.Rendering;
+
+namespace Opervia.ThemeKit.Tests.Conformance;
+
+/// <summary>
+/// Runs one conformance case (spec/theme-format.md, "Conformance"): <c>theme/</c>, <c>site.json</c>,
+/// <c>data.json</c>, <c>request.json</c> and <c>expected.html</c>. Uses only the public Format and Rendering API, the
+/// same path the CLI takes, so the suite is the contract any <see cref="ITemplateEngine"/> must pass.
+/// </summary>
+internal static partial class ConformanceRunner
+{
+    public const string ThemeFolder = "theme";
+    public const string SiteFile = "site.json";
+    public const string DataFile = "data.json";
+    public const string RequestFile = "request.json";
+    public const string ExpectedFile = "expected.html";
+
+    private static readonly HashSet<string> RequestProperties = ["layout", "key", "problems"];
+
+    /// <summary>Null when the case passes; otherwise why it failed.</summary>
+    public static async Task<string?> RunAsync(string caseDirectory, ITemplateEngine? engine = null)
+    {
+        foreach (var required in new[] { ThemeFolder, RequestFile, ExpectedFile })
+        {
+            var path = Path.Combine(caseDirectory, required);
+            if (!File.Exists(path) && !Directory.Exists(path))
+            {
+                return $"missing {required}";
+            }
+        }
+
+        if (ReadRequest(Path.Combine(caseDirectory, RequestFile), out var failure) is not { } request)
+        {
+            return $"{RequestFile}: {failure}";
+        }
+
+        var problems = new List<Problem>();
+        var check = ThemeCheck.Run(Path.Combine(caseDirectory, ThemeFolder), engine);
+        problems.AddRange(check.Problems);
+        if (check.Renderer is not { } renderer)
+        {
+            return $"the theme has errors:{Lines(problems)}";
+        }
+
+        var site = SiteConfig.Empty;
+        var sitePath = Path.Combine(caseDirectory, SiteFile);
+        if (File.Exists(sitePath))
+        {
+            var loaded = SiteLoader.Load(sitePath);
+            if (loaded.Site is null)
+            {
+                return $"{SiteFile} could not be read:{Lines(loaded.Problems)}";
+            }
+
+            site = loaded.Site;
+        }
+
+        var resolution = SiteResolver.Resolve(check.Theme!, site, SiteFile);
+        problems.AddRange(resolution.Problems);
+
+        var data = new JsonObject();
+        var dataPath = Path.Combine(caseDirectory, DataFile);
+        if (File.Exists(dataPath))
+        {
+            var loaded = DataLoader.Load(dataPath);
+            if (loaded.Data is null)
+            {
+                return $"{DataFile} could not be read:{Lines(loaded.Problems)}";
+            }
+
+            data = loaded.Data;
+        }
+
+        RenderResult result;
+        try
+        {
+            result = await renderer.RenderAsync(request.Layout, resolution.Site, data, request.Key);
+        }
+        catch (RenderNotFoundException ex)
+        {
+            return ex.Message;
+        }
+
+        problems.AddRange(result.Problems);
+        if (result.Html is not { } html)
+        {
+            return $"the render failed:{Lines(problems)}";
+        }
+
+        var actualProblems = problems.Select(p => $"{p.Path}: {p.Code}").Order(StringComparer.Ordinal).ToList();
+        var expectedProblems = request.Problems.Order(StringComparer.Ordinal).ToList();
+        if (!actualProblems.SequenceEqual(expectedProblems))
+        {
+            return $"problems differ.\nexpected:{Lines(expectedProblems)}\nactual:{Lines(problems)}";
+        }
+
+        var expected = NormalizeHtml(await File.ReadAllTextAsync(Path.Combine(caseDirectory, ExpectedFile)));
+        var actual = NormalizeHtml(html);
+        return expected == actual ? null : Difference(expected, actual);
+    }
+
+    /// <summary>
+    /// The comparison rule: every run of whitespace becomes one space, whitespace between a <c>&gt;</c> and the next
+    /// <c>&lt;</c> is removed, and the ends are trimmed. Everything else, including comments and attribute order, must match.
+    /// </summary>
+    public static string NormalizeHtml(string html) =>
+        BetweenTags().Replace(Whitespace().Replace(html, " "), "><").Trim();
+
+    private sealed record Request(string Layout, string? Key, IReadOnlyList<string> Problems);
+
+    private static Request? ReadRequest(string path, out string failure)
+    {
+        failure = "";
+        JsonObject? json;
+        try
+        {
+            json = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+        }
+        catch (JsonException ex)
+        {
+            failure = ex.Message;
+            return null;
+        }
+
+        if (json is null)
+        {
+            failure = "must be a JSON object";
+            return null;
+        }
+
+        if (json.Select(p => p.Key).FirstOrDefault(name => !RequestProperties.Contains(name)) is { } unknown)
+        {
+            failure = $"unknown property \"{unknown}\" (allowed: {string.Join(", ", RequestProperties)})";
+            return null;
+        }
+
+        if (json["layout"] is not JsonValue layoutValue || !layoutValue.TryGetValue<string>(out var layout))
+        {
+            failure = "\"layout\" must be a string";
+            return null;
+        }
+
+        string? key = null;
+        if (json["key"] is { } keyNode)
+        {
+            if (keyNode is not JsonValue keyValue || !keyValue.TryGetValue<string>(out var keyText))
+            {
+                failure = "\"key\" must be a string";
+                return null;
+            }
+
+            key = keyText;
+        }
+
+        var problems = new List<string>();
+        if (json["problems"] is { } problemsNode)
+        {
+            if (problemsNode is not JsonArray array)
+            {
+                failure = "\"problems\" must be a list of \"path: code\" strings";
+                return null;
+            }
+
+            foreach (var item in array)
+            {
+                if (item is not JsonValue value || !value.TryGetValue<string>(out var problem))
+                {
+                    failure = "\"problems\" must be a list of \"path: code\" strings";
+                    return null;
+                }
+
+                problems.Add(problem);
+            }
+        }
+
+        return new Request(layout, key, problems);
+    }
+
+    private static string Difference(string expected, string actual)
+    {
+        var at = 0;
+        while (at < expected.Length && at < actual.Length && expected[at] == actual[at])
+        {
+            at++;
+        }
+
+        var from = Math.Max(0, at - 40);
+        return $"HTML differs at normalized character {at}.\nexpected: …{Excerpt(expected)}…\nactual:   …{Excerpt(actual)}…";
+
+        string Excerpt(string text) => text[Math.Min(from, text.Length)..Math.Min(at + 40, text.Length)];
+    }
+
+    private static string Lines<T>(IEnumerable<T> items) => string.Concat(items.Select(item => $"\n  {item}"));
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace();
+
+    [GeneratedRegex(@">\s+<")]
+    private static partial Regex BetweenTags();
+}

@@ -1,0 +1,20 @@
+---
+{ "data": { "source": "inventory", "mode": "list", "pageSize": 2 } }
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Inventory</title>
+  {% theme_styles %}
+</head>
+<body>
+  <main class="grid">
+    {% for record in records %}
+      {% render "card", record: record, position: forloop.index %}
+    {% else %}
+      <p>No vehicles.</p>
+    {% endfor %}
+  </main>
+  <p class="count">{{ records.size }} shown</p>
+</body>
+</html>

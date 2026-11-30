@@ -1,0 +1,7 @@
+{
+  "tokens": { "color.primary": "#0055AA", "density": "compact" },
+  "sections": {
+    "hero": { "fields": { "headline": "Site headline", "cta_link": "https://example.com/offers" } },
+    "banner": { "variant": "tall", "fields": { "message": "Site message" } }
+  }
+}

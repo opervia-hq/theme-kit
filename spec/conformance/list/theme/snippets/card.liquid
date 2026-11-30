@@ -1,0 +1,5 @@
+<article class="card" data-position="{{ position }}">
+  <h2><a href="/vehicle/{{ record.slug }}">{{ record.year }} {{ record.make }} {{ record.model }}</a></h2>
+  <p class="price">{{ record.price | money }}</p>
+  <p class="mileage">{{ record.mileage | number }} miles</p>
+</article>

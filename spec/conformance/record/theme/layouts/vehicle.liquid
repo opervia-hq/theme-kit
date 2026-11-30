@@ -1,0 +1,24 @@
+---
+{ "data": { "source": "inventory", "mode": "record", "key": "slug" } }
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <title>{{ record.year }} {{ record.make }} {{ record.model }}</title>
+</head>
+<body>
+  <p class="tagline">{{ site.brand.tagline }}</p>
+  <main class="vehicle">
+    <h1>{{ record.year }} {{ record.make }} {{ record.model }}</h1>
+    <p class="price">{{ record.price | money }}</p>
+    <dl>
+      <dt>Mileage</dt><dd>{{ record.mileage | number }} miles</dd>
+      <dt>Color</dt><dd>{{ record.color | default: "Not listed" }}</dd>
+    </dl>
+    <ul class="features">
+      {% for feature in record.features %}<li>{{ feature }}</li>{% endfor %}
+    </ul>
+    {% if record.price > 20000 %}<p class="finance">Financing available</p>{% endif %}
+  </main>
+</body>
+</html>

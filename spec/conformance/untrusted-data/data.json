@@ -1,0 +1,6 @@
+{
+  "inventory": [
+    { "make": "\"Quoted\" & 'single'", "model": "<script>alert(1)</script>", "website": "data:text/html,<script>alert(1)</script>" },
+    { "make": "Example", "model": "Sedan", "website": "https://example.com/dealer" }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "notice",
+  "variants": ["info", "warning"],
+  "fields": {
+    "text": { "type": "text", "default": "Schema notice" }
+  }
+}

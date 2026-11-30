@@ -1,0 +1,8 @@
+{
+  "name": "promo",
+  "variants": ["default"],
+  "fields": {
+    "headline": { "type": "text", "default": "Weekend offers" },
+    "link": { "type": "link", "default": "/offers" }
+  }
+}

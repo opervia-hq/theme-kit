@@ -279,3 +279,26 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 | `render.timeout` | The render took longer than 2 seconds. | the layout |
 | `render.max_collection_exceeded` | A list passed 10,000 items, e.g. `(1..20000)`. | the layout |
 | `render.error` | Anything else: `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |
+
+## Conformance
+
+`spec/conformance/` is the executable part of this specification: any renderer for this format, whatever template engine it uses, must pass every case. Each case is a folder:
+
+| File | Required | Contents |
+|---|---|---|
+| `theme/` | yes | A theme package. It must have no errors; warnings are allowed if `request.json` lists them. |
+| `site.json` | no | Site values. Missing: none, so theme defaults apply. |
+| `data.json` | no | Data. Missing: `{}`. |
+| `request.json` | yes | What to render: `{ "layout": "vehicle", "key": "2023-example-sedan", "problems": ["site.json: site.invalid_link"] }`. `layout` is required; `key` is for `record` layouts; `problems` lists every expected problem, theme warnings included, as `"path: code"` in any order (default: none). No other properties. |
+| `expected.html` | yes | The HTML the render must produce. |
+
+A case passes when the theme compiles, the render succeeds, the problems are exactly those listed, and the HTML equals `expected.html` after normalising both: every run of whitespace becomes one space, whitespace between a `>` and the next `<` is removed, and the ends are trimmed. Everything else must match exactly, including encoding, comments and attribute order.
+
+| Case | Shows |
+|---|---|
+| `list` | A `list` layout: `pageSize` caps `records`, `{% render %}` with arguments, `money` and `number`. |
+| `record` | A `record` layout: the record found by `key`, `default`, loops and conditions on record values. |
+| `overrides` | [Site values](#site-values) resolution: a value from each level (site, theme `defaults`, schema default), variants from the site, the theme and the first variant, token overrides, and the `theme.css` link. |
+| `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
+
+The suite runs with `dotnet test`. To add a case, add a folder; it is picked up automatically.

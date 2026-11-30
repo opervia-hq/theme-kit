@@ -1,0 +1,10 @@
+{
+  "name": "hero",
+  "variants": ["split", "full-bleed"],
+  "fields": {
+    "headline": { "type": "text", "default": "Schema headline" },
+    "subhead": { "type": "text", "default": "Schema subhead" },
+    "cta_label": { "type": "text", "default": "Schema label" },
+    "cta_link": { "type": "link", "default": "/inventory" }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "layout": "home",
+  "problems": [
+    "site.json: site.invalid_token_value",
+    "site.json: site.invalid_link"
+  ]
+}

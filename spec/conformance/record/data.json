@@ -1,0 +1,7 @@
+{
+  "inventory": [
+    { "slug": "2024-example-suv", "year": 2024, "make": "Example", "model": "SUV", "price": 32990, "mileage": 12450, "color": "Blue", "features": ["All-wheel drive"] },
+    { "slug": "2023-example-sedan", "year": 2023, "make": "Example", "model": "Sedan", "price": 24500, "mileage": 28900, "features": ["Heated seats", "Backup camera"] },
+    { "slug": "2022-example-hatchback", "year": 2022, "make": "Example", "model": "Hatchback", "price": 18750.5, "mileage": 41200, "color": "Red", "features": [] }
+  ]
+}
