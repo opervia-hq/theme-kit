@@ -1,10 +1,128 @@
 # Opervia theme format, version 1
 
-> **Status: draft.** This file documents how themes are read, validated and rendered, and every problem code. The complete package and data reference follows in a later release.
+> **Status: pre-release.** Version 1 may still change before the first release. Keys marked *accepted, not checked yet* are read and kept but not enforced; [open questions](../docs/open-questions.md) tracks them.
+
+This file is the reference for a theme package, the site and data files it renders with, the tags and filters templates can use, the command line, and every problem code. [Conformance](#conformance) is its executable part.
+
+## Theme package
+
+```text
+<theme>/
+├── theme.json                         required: the design contract
+├── layouts/<name>.liquid              at least one: one per page type
+├── components/<name>/<name>.liquid    a component's template
+├── components/<name>/<name>.schema.json   a component's fields and variants
+├── snippets/<name>.liquid             optional: partials for {% render %}
+└── assets/                            optional: theme.css, images, fonts
+```
+
+Names come from file and folder names: `layouts/home.liquid` is the layout `home`, `components/hero/` the component `hero`, `snippets/card.liquid` the snippet `card`. Only `.liquid` files directly inside `layouts/` and `snippets/` count. Any other file in the theme folder is ignored, so a theme can keep a README or sample `site.json` next to `theme.json`.
+
+### `theme.json`
+
+```json
+{
+  "formatVersion": 1,
+  "name": "starter",
+  "version": "0.1.0",
+  "tokens": {
+    "color.primary": { "type": "color",  "default": "#C8102E" },
+    "font.heading":  { "type": "font",   "options": ["Inter", "Montserrat"], "default": "Inter" },
+    "radius.card":   { "type": "length", "default": "8px" },
+    "density":       { "type": "choice", "options": ["compact", "comfortable"], "default": "comfortable" }
+  },
+  "brand": {
+    "logo":    { "type": "image", "required": true },
+    "tagline": { "type": "text", "maxLength": 80 }
+  },
+  "defaults": {
+    "hero": { "variant": "split", "fields": { "headline": "Find your next car" } }
+  },
+  "guardrails": { "contrast": "AA" }
+}
+```
+
+| Key | Rule |
+|---|---|
+| `formatVersion` | Required. Must be `1`. |
+| `name` | Required, non-blank text. |
+| `version` | Required, non-blank text, e.g. `0.1.0`. |
+| `tokens` | Optional. Design tokens by name; see below. |
+| `brand` | Optional. Brand slots the site fills in, by name; see below. |
+| `defaults` | Optional. The theme's values for its sections, by component name: `variant` and `fields`, with the same shape as a site's [`sections`](#site-values). They sit between the site's values and the schema's defaults. |
+| `guardrails` | Optional. `contrast`, e.g. `"AA"`. *Accepted, not checked yet.* |
+
+A **token** is a named design value that becomes a CSS custom property (`color.primary` → `--color-primary`):
+
+| Key | Rule |
+|---|---|
+| `type` | Required: `color`, `length`, `font` or `choice` (see [Token values](#token-values)). |
+| `default` | Required. A valid value for the type, and one of `options` when there are options. |
+| `options` | Required for `choice`, optional for `font`: the values a site may choose from. |
+
+A **brand slot** is something every site supplies itself, such as its logo:
+
+| Key | Rule |
+|---|---|
+| `type` | The kind of value, e.g. `image` or `text`. *Accepted, not checked yet.* |
+| `required` | `true` if every site must supply it (`site.missing_brand` otherwise). Default `false`. |
+| `maxLength` | For text: the longest value allowed. *Accepted, not checked yet.* |
+
+### Component schema
+
+`components/<name>/<name>.schema.json` describes what a component can be given:
+
+```json
+{
+  "name": "hero",
+  "variants": ["split", "full-bleed"],
+  "fields": {
+    "headline":  { "type": "text",  "maxLength": 70, "default": "Welcome" },
+    "image":     { "type": "image", "alt": "required" },
+    "cta_label": { "type": "text",  "default": "Browse" },
+    "cta_link":  { "type": "link",  "default": "/" }
+  }
+}
+```
+
+| Key | Rule |
+|---|---|
+| `name` | Required. Must equal the folder name. |
+| `variants` | Required, at least one, no repeats. The first is the default. A template reads the chosen one as `variant`. |
+| `fields` | Optional. Fields by name; a template reads them as `fields.<name>`. |
+
+Each field:
+
+| Key | Rule |
+|---|---|
+| `type` | Required; one of the field types below. |
+| `default` | Optional. The value used when neither the site nor the theme's `defaults` give one. Without it, the field is empty (`nil`). |
+| `options` | Required for `choice`, non-empty. |
+| `maxLength` | For `text` and `richtext`: the longest value allowed. *Accepted, not checked yet.* |
+| `alt` | For `image`: `"required"` when the image must have alt text. *Accepted, not checked yet.* |
+
+| Field type | Value |
+|---|---|
+| `text` | A string. Encoded on output. |
+| `richtext` | A string. Encoded on output exactly like `text` for now. |
+| `number` | A number. |
+| `boolean` | `true` or `false`. |
+| `choice` | One of the field's `options`. |
+| `link` | A URL string. Values from the site must be [safe](#links-and-styles) (`site.invalid_link`). |
+| `image` | An object: `{ "url": "/assets/hero.jpg", "alt": "…", "width": 1200, "height": 600 }`. |
+| `color` | A color string, e.g. `#0055AA`. |
+
+Apart from `link`, values are not yet checked against their field type: a `number` field given `"ten"` renders `ten`.
+
+### Layouts, snippets and assets
+
+A **layout** is a whole page: `layouts/<name>.liquid`, with optional [front matter](#layout-front-matter) that declares the data it shows. The only front matter key is `data`. A layout without `data` renders with site values only.
+
+A **snippet** is a partial: `snippets/<name>.liquid`, rendered with `{% render "<name>" %}`.
+
+**Assets** are served at `/assets/<path>` (see `asset_url`). `assets/theme.css`, if present, is linked by `{% theme_styles %}`.
 
 ## Reading a theme
-
-A theme is a folder containing `theme.json`, `layouts/`, `components/`, and optionally `snippets/` and `assets/`.
 
 ### JSON files
 
@@ -53,6 +171,12 @@ A site supplies its values in `site.json` (strict JSON, like theme files):
 }
 ```
 
+| Key | Contents |
+|---|---|
+| `tokens` | Token values by name; each must be valid for the token's type and options. |
+| `brand` | Brand slot values by name, any JSON value, e.g. an image object or a string. Templates read them as `site.brand.<name>`. |
+| `sections` | Per component: `variant` (one of its variants) and `fields` (values by field name). |
+
 Every key is optional. Values are resolved against the theme in this order:
 
 | What | Order |
@@ -74,7 +198,17 @@ A layout renders with these variables:
 | `records` | `list` layouts: the first `pageSize` items of the data's `data.source` list (all items without `pageSize`) |
 | `record` | `record` layouts: the first item of `data.source` whose `data.key` property equals the requested key |
 
-The data file is a JSON object whose properties are lists, e.g. `{ "inventory": [ … ] }`. Rendering a layout whose `data.source` list is missing is an error; a `record` layout with no matching record is "not found".
+Inside a section, the component's template also has `variant` and `fields`.
+
+The **data file** is a JSON object whose properties are lists of records, read with the same strict rules as theme files:
+
+```json
+{ "inventory": [ { "slug": "2024-example-suv", "year": 2024, "make": "Example", "model": "SUV", "price": 32990 } ] }
+```
+
+A layout's `data.source` names one of the lists. Records can hold any JSON values; they usually come from an API the theme author doesn't control, so they are treated as untrusted (see [Output and limits](#output-and-limits)). Rendering a layout whose `data.source` list is missing is an error; a `record` layout with no matching record is "not found".
+
+Templates use standard Liquid: `if`, `unless`, `case`, `for`, `assign`, `capture`, `comment`, `raw` and the standard filters, plus the tags and filters below.
 
 ### Tags
 
@@ -82,7 +216,8 @@ The data file is a JSON object whose properties are lists, e.g. `{ "inventory": 
 |---|---|
 | `{% section "name" %}` | Renders component `name`. Inside it, `variant` and `fields` hold the section's resolved values. Like `{% render %}`, it sees `site`, `records` and `record`, but not variables the layout created with `assign` or `capture`. |
 | `{% theme_styles %}` | `<style>:root{--color-primary:#0055AA;…}</style>`, one custom property per token in `theme.json` order (`color.primary` → `--color-primary`), then `<link rel="stylesheet" href="/assets/theme.css">` on a new line if the theme has `assets/theme.css`. |
-| `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered or included. |
+| `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered. |
+| `{% include "name" %}` | Standard Liquid: like `render`, with the same names, but shares the caller's variables. |
 
 ### Filters
 
@@ -194,7 +329,7 @@ Every problem has a **path**, a **code** and a **message**.
 - **Severity:** every problem is an error unless this page marks its code as a warning. Errors make a theme invalid and stop it from rendering. Warnings point at something risky, are reported the same way, and stop nothing. A theme is valid when it has no errors.
 - Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems and `layout.unknown_section`). `opervia-theme validate` reports the problems from all three.
 
-The CLI prints one problem per line and exits `0` (valid), `1` (problems) or `2` (usage error).
+The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `2` (usage error); see [Command line](#command-line).
 
 ### Theme
 

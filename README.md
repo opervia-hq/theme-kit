@@ -4,12 +4,61 @@ Build website themes in plain HTML and Liquid, preview them locally against your
 
 > **Status:** pre-release. The format is not stable yet; nothing is published.
 
-## What's here (planned)
+## What's here
 
-- **Theme format specification** — `theme.json` design contract, component and layout schemas
-- **Local renderer** — sandboxed Liquid rendering for a single site
-- **CLI** — `init`, `validate`, `dev` (local server against a JSON file or your API), `package`
-- **Conformance tests** — a theme that validates here renders identically in the hosted product
+- **[Theme format specification](spec/theme-format.md)**: the `theme.json` design contract, component schemas, layouts, the tags and filters templates can use, and every problem code.
+- **Renderer**: sandboxed Liquid rendering for one site at a time. Data is treated as untrusted: output is always HTML-encoded, unsafe URLs are refused, and every render has limits on time, work and size.
+- **CLI** (`opervia-theme`): `init`, `validate`, `render` and `dev`, a local preview server that reads JSON files.
+- **[Conformance suite](spec/theme-format.md#conformance)**: example themes with the exact HTML they must render to. Any renderer for the format must pass them.
+
+## Usage
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The CLI isn't published yet, so install it from this repository:
+
+```text
+dotnet pack src/Opervia.ThemeKit.Cli -c Release -o ./artifacts
+dotnet tool install --global Opervia.ThemeKit.Cli --add-source ./artifacts
+```
+
+Create a theme, check it and preview it:
+
+```text
+opervia-theme init my-theme
+opervia-theme validate my-theme
+opervia-theme dev my-theme
+```
+
+`init` writes a starter theme with sample `site.json` and `data.json` files. `dev` serves it at <http://localhost:5555/> and re-reads the theme on every request, so an edit shows when you refresh. Open `/` for the `home` layout, `/vehicle/2024-example-suv` for one record, and `/assets/...` for assets.
+
+Render a page to a file instead:
+
+```text
+opervia-theme render my-theme --layout home --site my-theme/site.json --data my-theme/data.json --out home.html
+opervia-theme render my-theme --layout vehicle --key 2024-example-suv --site my-theme/site.json --data my-theme/data.json
+```
+
+Problems are printed one per line, with the file and line they refer to:
+
+```text
+components/hero/hero.liquid:4: template.unsafe_url: warning: href="{{ fields.cta_link }}" lets data choose the URL's scheme, e.g. javascript:. End the output with | safe_url.
+```
+
+| Exit code | Meaning |
+|---|---|
+| `0` | No errors (there may be warnings) |
+| `1` | Errors |
+| `2` | Usage error, e.g. an unknown option or a missing file |
+
+`opervia-theme help` lists every option. The [specification](spec/theme-format.md) explains the theme format, the site and data files, and each problem code.
+
+## Building from source
+
+```text
+dotnet build
+dotnet test
+```
+
+The tests include the conformance suite in `spec/conformance/`.
 
 ## Licence
 
