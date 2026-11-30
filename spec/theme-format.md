@@ -320,6 +320,22 @@ It answers this machine only: a connection that doesn't come from a loopback add
 - **Other methods:** only `GET` and `HEAD` are answered; anything else gets 405.
 - Responses are sent with `Cache-Control: no-store`, so the browser always asks again.
 
+### MCP server
+
+`opervia-theme-mcp <theme>` is a local [Model Context Protocol](https://modelcontextprotocol.io) server for one theme folder, so an AI assistant can check and preview the theme it is editing. It speaks MCP over standard input and output and nothing else: no network, no commands. Like `dev`, it reads the theme again for every call. Started without a folder, or with one that doesn't exist, it prints its usage to standard error and exits `2`.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `validate_theme` | none | `valid`, the number of `errors` and `warnings`, and every problem, as `validate` finds them. |
+| `render_layout` | `layout`; optional `key`, `site`, `data` | The `html` (null when a problem stopped the render) and every problem, as `render` finds them. Without `site` or `data`, the theme folder's own `site.json` and `data.json` are used when they exist, as in `dev`. |
+| `explain_problem` | `code` | This page's entry for the code: its category, severity, when it is raised and what its path points at. |
+| `describe_format` | none | This page. |
+| `scaffold_component` | `name`; optional `variants` | Creates `components/<name>/<name>.liquid` and `<name>.schema.json`, with a `headline` and a `link` field, valid with no warnings. Never overwrites. |
+
+Every problem has `path`, `code`, `severity` (`error` or `warning`), `message` and `text`, the one-line form the CLI prints.
+
+**Paths:** the server only reads and writes inside its theme folder. `site` and `data` are paths relative to it, e.g. `samples/site.json`. Absolute paths, paths that lead outside the folder (`../site.json`), and paths through a symbolic link or junction are refused, before anything is read. A component name is a plain name (lowercase letters and digits in parts joined by hyphens, e.g. `promo-banner`), never a path. A refused path, an unknown layout or code, or an existing component is a tool error with a message that says why.
+
 ## Problems
 
 Every problem has a **path**, a **code** and a **message**.

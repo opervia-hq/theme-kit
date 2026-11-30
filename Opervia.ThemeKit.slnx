@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Opervia.ThemeKit.Cli/Opervia.ThemeKit.Cli.csproj" />
     <Project Path="src/Opervia.ThemeKit.Format/Opervia.ThemeKit.Format.csproj" />
+    <Project Path="src/Opervia.ThemeKit.Mcp/Opervia.ThemeKit.Mcp.csproj" />
     <Project Path="src/Opervia.ThemeKit.Rendering/Opervia.ThemeKit.Rendering.csproj" />
   </Folder>
   <Folder Name="/tests/">

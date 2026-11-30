@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>opervia-theme-mcp</ToolCommandName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Opervia.ThemeKit.Format\Opervia.ThemeKit.Format.csproj" />
+    <ProjectReference Include="..\Opervia.ThemeKit.Rendering\Opervia.ThemeKit.Rendering.csproj" />
+  </ItemGroup>
+
+  <!-- The official MCP C# SDK, core package only: no hosting stack (docs/decisions/0002). -->
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.Core" Version="2.4.0" />
+  </ItemGroup>
+
+</Project>

@@ -13,9 +13,10 @@ namespace Opervia.ThemeKit.Tests;
 /// </summary>
 public partial class SpecTests
 {
+    // Git may check the file out with CRLF line endings (core.autocrlf); the checks below work on lines.
     private static readonly string Spec = File.ReadAllText(Path.Combine(
         typeof(SpecTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "RepoRoot").Value!,
-        "spec", "theme-format.md"));
+        "spec", "theme-format.md")).Replace("\r\n", "\n", StringComparison.Ordinal);
 
     // Problem codes
 

@@ -1,0 +1,159 @@
+using System.ComponentModel;
+using System.Text;
+using System.Text.Json.Nodes;
+using ModelContextProtocol;
+using Opervia.ThemeKit.Format;
+using Opervia.ThemeKit.Rendering;
+
+namespace Opervia.ThemeKit.Mcp;
+
+/// <summary>A problem as tools return it. <see cref="Text"/> is the CLI's one-line form.</summary>
+internal sealed record ToolProblem(string Path, string Code, string Severity, string Message, string Text)
+{
+    public static ToolProblem From(Problem problem) =>
+        new(problem.Path, problem.Code, problem.IsError ? "error" : "warning", problem.Message, problem.ToString());
+}
+
+internal sealed record ValidateThemeResult(bool Valid, int Errors, int Warnings, IReadOnlyList<ToolProblem> Problems);
+
+/// <param name="Html">The page, or null when a problem stopped the render.</param>
+internal sealed record RenderLayoutResult(string? Html, IReadOnlyList<ToolProblem> Problems);
+
+internal sealed record ExplainProblemResult(string Code, string Category, string Severity, string RaisedWhen, string Path);
+
+internal sealed record ScaffoldComponentResult(IReadOnlyList<string> Created);
+
+/// <summary>
+/// The five tools (AGENTS.md §8, slice 10). A thin front door: each tool calls the same Format and Rendering code as
+/// the CLI. The only logic here is mapping paths into <see cref="ThemeFolder"/> and results into plain records.
+/// </summary>
+internal sealed class ThemeTools(ThemeFolder folder)
+{
+    public ValidateThemeResult ValidateTheme()
+    {
+        var check = ThemeCheck.Run(folder.Root);
+        return new ValidateThemeResult(check.IsValid, check.Errors.Count(), check.Warnings.Count(), check.Problems.Select(ToolProblem.From).ToList());
+    }
+
+    public async Task<RenderLayoutResult> RenderLayoutAsync(
+        [Description("The layout to render: the file name in layouts/ without .liquid, e.g. home.")] string layout,
+        [Description("For a record layout: the value of its data.key property, e.g. a slug. Omit for other layouts.")] string? key = null,
+        [Description("Site values file, relative to the theme folder. Default: the theme's site.json if it has one, otherwise theme defaults only.")] string? site = null,
+        [Description("Data file, relative to the theme folder. Default: the theme's data.json if it has one, otherwise no data.")] string? data = null,
+        CancellationToken cancellationToken = default)
+    {
+        // Resolve every path before reading anything, so a refused path never half-runs.
+        var siteFile = InputFile(site, SiteLoader.DefaultFileName, "site");
+        var dataFile = InputFile(data, DataLoader.DefaultFileName, "data");
+
+        var check = ThemeCheck.Run(folder.Root);
+        var problems = check.Problems.ToList();
+        if (check.Renderer is not { } renderer)
+        {
+            return Result(null);
+        }
+
+        var siteConfig = SiteConfig.Empty;
+        if (siteFile is not null)
+        {
+            var loaded = SiteLoader.Load(siteFile);
+            problems.AddRange(loaded.Problems);
+            if (loaded.Site is null)
+            {
+                return Result(null);
+            }
+
+            siteConfig = loaded.Site;
+        }
+
+        var resolution = SiteResolver.Resolve(check.Theme!, siteConfig, siteFile is null ? SiteLoader.DefaultFileName : folder.Relative(siteFile));
+        problems.AddRange(resolution.Problems);
+
+        var dataObject = new JsonObject();
+        if (dataFile is not null)
+        {
+            var loaded = DataLoader.Load(dataFile);
+            problems.AddRange(loaded.Problems);
+            if (loaded.Data is null)
+            {
+                return Result(null);
+            }
+
+            dataObject = loaded.Data;
+        }
+
+        RenderResult rendered;
+        try
+        {
+            rendered = await renderer.RenderAsync(layout, resolution.Site, dataObject, key, cancellationToken);
+        }
+        catch (RenderNotFoundException ex)
+        {
+            throw new McpException($"{ex.Message} Layouts: {string.Join(", ", check.Theme!.Layouts.Keys)}.");
+        }
+
+        problems.AddRange(rendered.Problems);
+        return Result(rendered.Html);
+
+        RenderLayoutResult Result(string? html) => new(html, problems.Select(ToolProblem.From).ToList());
+    }
+
+    public ExplainProblemResult ExplainProblem(
+        [Description("A problem code, e.g. template.unsafe_url.")] string code)
+    {
+        var explanation = FormatSpec.Explain(code)
+            ?? throw new McpException($"\"{code}\" is not a problem code. Codes: {string.Join(", ", FormatSpec.Codes())}.");
+        return new ExplainProblemResult(
+            explanation.Code,
+            explanation.Category,
+            explanation.Severity == ProblemSeverity.Warning ? "warning" : "error",
+            explanation.RaisedWhen,
+            explanation.Path);
+    }
+
+    public string DescribeFormat() => FormatSpec.Text;
+
+    public ScaffoldComponentResult ScaffoldComponent(
+        [Description("The component name, e.g. promo-banner: lowercase letters and digits in parts joined by hyphens.")] string name,
+        [Description("Variant names; the first is the default. Default: [\"default\"].")] string[]? variants = null)
+    {
+        IReadOnlyList<ScaffoldFile> files;
+        try
+        {
+            files = ComponentScaffold.Files(name, variants);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new McpException(ex.Message.Split(" (Parameter", 2)[0]);
+        }
+
+        var componentFolder = folder.Resolve($"components/{name}", "component");
+        if (Directory.Exists(componentFolder) || File.Exists(componentFolder))
+        {
+            throw new McpException($"components/{name} already exists; scaffold_component never overwrites.");
+        }
+
+        var targets = files.Select(file => (Path: folder.Resolve(file.Path, "component file"), file.Content)).ToList();
+        Directory.CreateDirectory(componentFolder);
+        foreach (var (path, content) in targets)
+        {
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(content));
+        }
+
+        return new ScaffoldComponentResult(files.Select(file => file.Path).ToList());
+    }
+
+    /// <summary>An explicit file must exist inside the theme folder; the default is used only when it exists.</summary>
+    private string? InputFile(string? relativePath, string defaultName, string what)
+    {
+        if (relativePath is not null)
+        {
+            var path = folder.Resolve(relativePath, what);
+            return File.Exists(path) ? path : throw new McpException($"{what} file not found: {relativePath}");
+        }
+
+        var fallback = Path.Combine(folder.Root, defaultName);
+        return File.Exists(fallback) ? folder.Resolve(defaultName, what) : null;
+    }
+}
