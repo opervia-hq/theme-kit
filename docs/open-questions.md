@@ -10,7 +10,7 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 4. **Allowed characters for `font` and `choice` token values** are letters, digits, spaces, commas, hyphens and underscores, so the values are safe to write into CSS. Font names with quotes, periods or non-ASCII letters are rejected. Widen if real fonts need it.
 5. **`length` tokens are non-negative.** Negative lengths (e.g. `-1px`) are rejected.
 6. **Brand field types are not checked.** §5.2 shows `image` and `text` but doesn't list the allowed types.
-7. **Values are not checked against their field or brand type**: a `number` field with `"default": "ten"`, a site field value of the wrong type, or text longer than `maxLength`. Field names in theme `defaults` and site `sections` are not checked against the schema either. Only `"required": true` on brand slots is enforced (`site.missing_brand`).
+7. **Values are not checked against their field or brand type**: a `number` field with `"default": "ten"`, a site field value of the wrong type, or text longer than `maxLength`. Field names in theme `defaults` and site `sections` are not checked against the schema either. Only `"required": true` on brand slots is enforced (`site.missing_brand`). `"alt": "required"` on `image` fields is read but not enforced either.
 8. ~~**`layout.unknown_section` checks layouts only**, by text match.~~ **Resolved:** the text match is gone. Compiling analyzes every layout, component and snippet through `ITemplateEngine`, so section tags are found in all templates and ignored inside `{% comment %}` and `{% raw %}`. The code keeps its `layout.` name because codes are stable, though it now applies to components and snippets too.
 
 ## Rendering
@@ -52,3 +52,9 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 30. **JSON-LD needs its own tag.** Structured data (`<script type="application/ld+json">`) is needed for SEO, e.g. a vehicle's schema.org `Product` or `Car`. Writing it by hand with `{{ … }}` inside `<script>` is unsafe: HTML encoding doesn't apply inside script text, and a value containing `</script>` ends the element. Proposal: a `{% json_ld %}` tag (or `json_ld` filter) that serializes a JSON value and escapes `<` as `\u003c` (and `>`, `&`, U+2028, U+2029 likewise), so nothing in the data can close the script element. Which values may it take: `record`, `fields`, a literal object built in the template, or all of them?
 31. **`template.data_in_style` also fires for token values** (`style="color: {{ site.tokens.x }}"`). They are validated, but `var(--x)` from `{% theme_styles %}` is the supported way, so the warning keeps one rule with no exceptions.
 32. **Warnings appear only in the dev server's console**, not in the browser, so a page with warnings looks normal. A small banner on the page would make them harder to miss, but would change the page being previewed.
+
+## Specification (slice 9)
+
+33. **`guardrails.contrast` is read but not checked.** §5.2 shows `"contrast": "AA"` without saying what it applies to (token pairs? which ones?) or which levels are allowed. The spec lists it as "accepted, not checked yet".
+34. **`{% include %}` works**, as standard Liquid: it finds the same snippets as `{% render %}` but shares the caller's variables. Keep it, or remove it so every partial is isolated? Its not-found message also says `{% render "…" %}`.
+35. **Unknown filters are silently ignored**: `{{ x | saf_url }}` renders `x` unchanged. `template.unsafe_url` catches that typo in `href`/`src`, but nothing else does. Compiling could report unknown filter names (a new code, e.g. `template.unknown_filter`).
