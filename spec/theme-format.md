@@ -91,13 +91,25 @@ The data file is a JSON object whose properties are lists, e.g. `{ "inventory": 
 | `money` | `{{ 32990 \| money }}`, `{{ 19.5 \| money }}` | `$32,990`, `$19.50` (US format; whole numbers have no decimals) |
 | `number` | `{{ 12345 \| number }}`, `{{ 1234.5 \| number }}` | `12,345`, `1,234.5` |
 | `asset_url` | `{{ "img/logo.png" \| asset_url }}` | `/assets/img/logo.png` (each path part URL-escaped) |
+| `safe_url` | `{{ fields.cta_link \| safe_url }}` | The URL unchanged when it is [safe](#links-and-styles), otherwise `""`. |
 | `raw` | `{{ value \| raw }}` | Same as `{{ value }}`: still HTML-encoded. |
 
 `money` and `number` also accept numeric strings such as `"32990"`; any other value is returned unchanged.
 
 ### Output and limits
 
-All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Rich text is encoded like plain text for now.
+All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. Rich text is encoded like plain text for now.
+
+### Links and styles
+
+Encoding stops data from breaking out of an attribute, but not from choosing what a URL does: `href="javascript:…"` is perfectly encoded and still runs. So URLs have one rule, used for `link` fields and by the `safe_url` filter:
+
+- **Safe:** relative URLs (`/inventory`, `page?x=1`, `#top`, `//cdn.example.com/a`) and URLs using `http:`, `https:`, `mailto:` or `tel:`, in any letter case.
+- **Refused:** every other scheme, including `javascript:` and `data:`, and any URL containing a space, tab, newline or other control character (browsers ignore some of those inside a scheme, so `java	script:` would run). Write spaces as `%20`.
+
+A site's `link` field value that is refused is reported as `site.invalid_link`, and the theme's value is used instead. In templates, end every output that starts an `href` or `src` value with `| safe_url`; compiling warns (`template.unsafe_url`) when one doesn't. Outputs after a fixed start, like `href="/vehicle/{{ record.slug }}"`, can't choose the scheme and need nothing.
+
+**Brand values, and any other site or data values, reach CSS only through `{% theme_styles %}`**, where each token value is checked against its type before it is written. Writing data straight into CSS, in a `style="…"` attribute or a `<style>` element, can change any style on the page; compiling warns (`template.data_in_style`). Declare a token and use its CSS variable instead: `style="color: var(--color-primary)"`.
 
 | Limit | Value |
 |---|---|
@@ -138,16 +150,19 @@ opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 | `--key <value>` | For a `record` layout: the value of its `data.key` property to show. |
 | `--out <file>` | Write the HTML to this file (UTF-8) instead of standard output. |
 
-Each problem is printed on its own line as `path: code: message`, for example:
+Each problem is printed on its own line as `path: code: message`, or `path: code: warning: message` for a warning, for example:
 
 ```text
 snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)
+components/hero/hero.liquid:4: template.unsafe_url: warning: href="{{ fields.cta_link }}" lets data choose the URL's scheme, e.g. javascript:. End the output with | safe_url.
 ```
+
+Warnings never change the exit code: a theme with only warnings is valid, renders, and exits `0`. In `dev`, warnings are printed to the server's console and the page is served.
 
 | Exit code | Meaning |
 |---|---|
-| `0` | No problems. For `render`, the HTML was written. |
-| `1` | Problems were printed. `render` writes no HTML when the theme, the site file or the data file can't be used, or the render fails. If only the site's values have problems, the page is still rendered with the theme's fallbacks, and the exit code is still `1`. |
+| `0` | No errors (there may be warnings). For `render`, the HTML was written. |
+| `1` | Errors were printed. `render` writes no HTML when the theme, the site file or the data file can't be used, or the render fails. If only the site's values have problems, the page is still rendered with the theme's fallbacks, and the exit code is still `1`. |
 | `2` | Usage error: an unknown command or option, a missing value, a theme folder or input file that doesn't exist, or a layout or record that doesn't exist. Nothing is written to standard output. For `dev`, also a port that's invalid or already in use. |
 
 ### Dev server
@@ -176,7 +191,7 @@ Every problem has a **path**, a **code** and a **message**.
 
 - **Path** is relative to the theme root and uses forward slashes. When the line is known it ends in `:line` (1-based), for example `theme.json:4` or `layouts/home.liquid:6`. Line numbers in front matter count from the top of the layout file.
 - **Code** is stable: tools and scripts may depend on it. Messages may change.
-- All problems are errors. A theme is valid when there are none.
+- **Severity:** every problem is an error unless this page marks its code as a warning. Errors make a theme invalid and stop it from rendering. Warnings point at something risky, are reported the same way, and stop nothing. A theme is valid when it has no errors.
 - Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems and `layout.unknown_section`). `opervia-theme validate` reports the problems from all three.
 
 The CLI prints one problem per line and exits `0` (valid), `1` (problems) or `2` (usage error).
@@ -229,6 +244,8 @@ The CLI prints one problem per line and exits `0` (valid), `1` (problems) or `2`
 | `layout.unknown_section` | A layout, component or snippet uses `{% section "name" %}` and there is no component `name`. Found when compiling, so tags inside `{% comment %}` and `{% raw %}` are not checked; a section whose name is computed is checked only when it renders. | the template, with line |
 | `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
+| `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`. See [Links and styles](#links-and-styles). | the template, with line |
+| `template.data_in_style` | **Warning.** An output is inside a `style="…"` attribute or a `<style>` element. Values reach CSS only through tokens and `{% theme_styles %}`. | the template, with line |
 
 ### Site values
 
@@ -242,6 +259,7 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
 | `site.unknown_section` | `sections` names a component that does not exist. | the site file |
 | `site.unknown_variant` | `sections.<name>.variant` is not one of that component's variants. | the site file |
+| `site.invalid_link` | A value for a `link` field is not a string, or not a [safe URL](#links-and-styles), e.g. `javascript:…` or `data:…`. | the site file |
 
 ### Data
 
@@ -259,4 +277,5 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 | `render.max_recursion_exceeded` | `{% render %}` and `{% section %}` were nested more than 20 levels deep, for example a snippet that renders itself. | the layout |
 | `render.max_output_exceeded` | The output passed 5,000,000 characters. | the layout |
 | `render.timeout` | The render took longer than 2 seconds. | the layout |
-| `render.error` | Anything else: a list over 10,000 items, `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |
+| `render.max_collection_exceeded` | A list passed 10,000 items, e.g. `(1..20000)`. | the layout |
+| `render.error` | Anything else: `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |

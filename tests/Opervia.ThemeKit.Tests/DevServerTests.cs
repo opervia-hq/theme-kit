@@ -144,6 +144,19 @@ public class DevServerTests
     }
 
     [Test]
+    public async Task Warnings_render_the_page_and_are_printed_to_the_console()
+    {
+        await using var server = await DevServerProcess.StartAsync(theme);
+        Edit("snippets/header.liquid", "<header><a href=\"{{ brand.tagline }}\">home</a></header>");
+
+        var (status, body, _) = await server.GetAsync("/");
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(body, Does.Contain("<header><a href=\"Cars for everyone\">home</a></header>"));
+        Assert.That(await server.WaitForOutputAsync($"snippets/header.liquid:1: {ProblemCodes.TemplateUnsafeUrl}: warning:"), Is.True, server.Output);
+    }
+
+    [Test]
     public async Task A_render_failure_shows_a_problem_page()
     {
         await using var server = await DevServerProcess.StartAsync(theme);

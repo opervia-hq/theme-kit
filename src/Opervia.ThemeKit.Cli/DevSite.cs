@@ -8,7 +8,8 @@ using Opervia.ThemeKit.Rendering;
 namespace Opervia.ThemeKit.Cli;
 
 /// <summary>One HTTP response from the dev server.</summary>
-internal sealed record DevResponse(int Status, string ContentType, byte[] Body)
+/// <param name="Warnings">Theme warnings for a rendered page; they don't stop it, so the server prints them to its console.</param>
+internal sealed record DevResponse(int Status, string ContentType, byte[] Body, IReadOnlyList<Problem>? Warnings = null)
 {
     public const string Html = "text/html; charset=utf-8";
 
@@ -128,7 +129,9 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
         try
         {
             var result = await renderer.RenderAsync(layout, resolution.Site, data, key);
-            return result.Html is { } html ? DevResponse.Page(200, html) : ProblemPage(result.Problems);
+            return result.Html is { } html
+                ? DevResponse.Page(200, html) with { Warnings = check.Warnings.ToList() }
+                : ProblemPage(result.Problems);
         }
         catch (RenderNotFoundException ex)
         {

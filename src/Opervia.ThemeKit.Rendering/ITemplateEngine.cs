@@ -23,7 +23,7 @@ public interface ITemplateEngine
     /// <summary>
     /// Renders a compiled template. Failures are returned as one problem at the template's path:
     /// <c>render.max_steps_exceeded</c>, <c>render.max_recursion_exceeded</c>, <c>render.max_output_exceeded</c>,
-    /// <c>render.timeout</c> or <c>render.error</c>. Cancelling <paramref name="cancellationToken"/> throws
+    /// <c>render.max_collection_exceeded</c>, <c>render.timeout</c> or <c>render.error</c>. Cancelling <paramref name="cancellationToken"/> throws
     /// <see cref="OperationCanceledException"/> instead.
     /// </summary>
     Task<RenderResult> RenderAsync(TemplateRenderRequest request, CancellationToken cancellationToken = default);
@@ -52,10 +52,34 @@ public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnl
 /// Distinct paths read under <c>fields</c>, <c>record</c> and <c>site.tokens</c>, sorted, e.g. <c>fields.headline</c>,
 /// <c>record.price</c>, <c>site.tokens.color.primary</c>. A dynamic index ends the path: <c>record[key]</c> is <c>record</c>.
 /// </param>
+/// <param name="PlacedOutputs">
+/// Each <c>{{ … }}</c> output written where HTML gives it special meaning (see <see cref="OutputPlacement"/>), in source order.
+/// </param>
 public sealed record TemplateAnalysis(
     IReadOnlyList<TemplateReference> Sections,
     IReadOnlyList<TemplateReference> Snippets,
-    IReadOnlyList<string> Variables);
+    IReadOnlyList<string> Variables,
+    IReadOnlyList<PlacedOutput> PlacedOutputs);
+
+/// <summary>Where in the HTML an output is written, judged from the template's literal text around it.</summary>
+public enum OutputPlacement
+{
+    /// <summary>At the very start of an <c>href</c> or <c>src</c> value: <c>href="{{ x }}"</c>, so it sets the URL's scheme.</summary>
+    UrlAttributeStart,
+
+    /// <summary>Anywhere inside a <c>style</c> attribute's value: <c>style="color: {{ x }}"</c>.</summary>
+    StyleAttribute,
+
+    /// <summary>Inside a <c>&lt;style&gt;</c> element.</summary>
+    StyleElement,
+}
+
+/// <summary>An output in a special place.</summary>
+/// <param name="Attribute">The attribute name, lowercase (<c>href</c>, <c>src</c>, <c>style</c>), or null in a <c>&lt;style&gt;</c> element.</param>
+/// <param name="Variable">The path the output reads, e.g. <c>fields.cta_link</c>, or null when it isn't a plain variable.</param>
+/// <param name="Filters">The filters applied, first to last, e.g. <c>["downcase", "safe_url"]</c>.</param>
+/// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
+public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line);
 
 /// <summary>A named reference in a template.</summary>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>

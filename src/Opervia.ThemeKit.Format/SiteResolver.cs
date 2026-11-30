@@ -118,6 +118,12 @@ public static class SiteResolver
             {
                 foreach (var (fieldName, value) in layer?.Fields ?? new Dictionary<string, JsonNode?>())
                 {
+                    if (layer == siteValues && schema.Fields.TryGetValue(fieldName, out var field) && field.Type == "link" && !IsSafeLink(value))
+                    {
+                        Add(problems, sitePath, ProblemCodes.SiteInvalidLink, $"sections.{name}.fields.{fieldName}: links must be relative or use http, https, mailto or tel, found {value?.ToJsonString() ?? "null"}; using the theme's value.");
+                        continue;
+                    }
+
                     fields[fieldName] = value?.DeepClone();
                 }
             }
@@ -127,6 +133,9 @@ public static class SiteResolver
 
         return sections;
     }
+
+    private static bool IsSafeLink(JsonNode? value) =>
+        value is JsonValue text && text.TryGetValue<string>(out var url) && UrlRules.IsSafe(url);
 
     private static void Add(List<Problem> problems, string path, string code, string message) =>
         problems.Add(new Problem(path, code, message));

@@ -91,6 +91,11 @@ internal static class DevServer
         }
 
         log.WriteLine($"{request.HttpMethod} {path} {response.Status} {DevSite.Reason(response.Status)} {watch.ElapsedMilliseconds} ms");
+        foreach (var warning in response.Warnings ?? [])
+        {
+            log.WriteLine($"  {warning}");
+        }
+
         log.Flush();
     }
 

@@ -74,6 +74,63 @@ public class TemplateEngineTests
         Assert.That(analysis.Variables, Is.Empty);
     }
 
+    private static PlacedOutput[] Placed(string text) => Engine.Analyze(Compile(text)).PlacedOutputs.ToArray();
+
+    [TestCase("<a href=\"{{ u }}\">", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(href)")]
+    [TestCase("<img src=\"{{ u }}\">", "src", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(src)")]
+    [TestCase("<a HREF='{{ u }}'>", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(uppercase, single quotes)")]
+    [TestCase("<a href={{ u }}>", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(unquoted)")]
+    [TestCase("<a class=\"x\"\n   href = \"{{ u }}\">", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(spaces and newline)")]
+    [TestCase("<a href=\"{% if a %}{{ u }}{% endif %}\">", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(inside a tag block)")]
+    public void Analyze_finds_outputs_at_the_start_of_a_url(string template, string attribute)
+    {
+        var placed = Placed(template).Single();
+        Assert.That((placed.Placement, placed.Attribute, placed.Variable), Is.EqualTo((OutputPlacement.UrlAttributeStart, attribute, "u")));
+    }
+
+    [TestCase("<a href=\"/vehicle/{{ u }}\">", TestName = "Analyze_ignores_outputs_that_cannot_choose_the_scheme(after a path)")]
+    [TestCase("<a data-href=\"{{ u }}\">", TestName = "Analyze_ignores_outputs_that_cannot_choose_the_scheme(other attribute)")]
+    [TestCase("<a title=\"{{ u }}\">", TestName = "Analyze_ignores_outputs_that_cannot_choose_the_scheme(title)")]
+    [TestCase("<p>href=\"{{ u }}\"</p>", TestName = "Analyze_ignores_outputs_that_cannot_choose_the_scheme(text, not a tag)")]
+    [TestCase("<p>{{ u }}</p>", TestName = "Analyze_ignores_outputs_that_cannot_choose_the_scheme(element text)")]
+    public void Analyze_ignores_outputs_that_cannot_choose_the_scheme(string template)
+    {
+        Assert.That(Placed(template), Is.Empty);
+    }
+
+    [Test]
+    public void Analyze_counts_only_the_first_output_of_a_url_value()
+    {
+        var placed = Placed("<a href=\"{{ a }}{{ b }}\">");
+        Assert.That(placed.Select(p => p.Variable), Is.EqualTo(new[] { "a" }));
+    }
+
+    [Test]
+    public void Analyze_records_filters_first_to_last_and_the_line()
+    {
+        var placed = Engine.Analyze(Compile("<p>\n<a href=\"{{ fields.link | strip | safe_url }}\">", firstLine: 10)).PlacedOutputs.Single();
+
+        Assert.That(placed.Filters, Is.EqualTo(new[] { "strip", "safe_url" }));
+        Assert.That((placed.Variable, placed.Line), Is.EqualTo(("fields.link", 11)));
+    }
+
+    [TestCase("<p style=\"color: {{ c }}\">", OutputPlacement.StyleAttribute, TestName = "Analyze_finds_data_in_styles(attribute)")]
+    [TestCase("<p STYLE='background: url({{ c }})'>", OutputPlacement.StyleAttribute, TestName = "Analyze_finds_data_in_styles(attribute, single quotes)")]
+    [TestCase("<style>\n  .a { color: {{ c }}; }\n</style>", OutputPlacement.StyleElement, TestName = "Analyze_finds_data_in_styles(element)")]
+    [TestCase("<style media=\"print\">.a{content:\"{{ c }}\"}</style>", OutputPlacement.StyleElement, TestName = "Analyze_finds_data_in_styles(element with attributes)")]
+    public void Analyze_finds_data_in_styles(string template, OutputPlacement placement)
+    {
+        Assert.That(Placed(template).Single().Placement, Is.EqualTo(placement));
+    }
+
+    [TestCase("<style>.a{}</style><p>{{ c }}</p>", TestName = "Analyze_ignores_outputs_outside_styles(after the style element)")]
+    [TestCase("<p style=\"color: red\" title=\"{{ c }}\">", TestName = "Analyze_ignores_outputs_outside_styles(after the style attribute)")]
+    [TestCase("<stylesheet-note>{{ c }}</stylesheet-note>", TestName = "Analyze_ignores_outputs_outside_styles(element whose name starts with style)")]
+    public void Analyze_ignores_outputs_outside_styles(string template)
+    {
+        Assert.That(Placed(template), Is.Empty);
+    }
+
     [Test]
     public void Analyze_skips_sections_with_computed_names()
     {

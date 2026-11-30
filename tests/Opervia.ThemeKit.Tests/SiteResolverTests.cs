@@ -119,6 +119,51 @@ public class SiteResolverTests
         Assert.That(resolution.Site.Sections["hero"].Variant, Is.EqualTo("split"));
     }
 
+    private const string HeroWithLink = """
+        { "name": "hero", "variants": ["split"],
+          "fields": { "headline": { "type": "text", "default": "H" }, "cta_link": { "type": "link", "default": "/inventory" } } }
+        """;
+
+    [TestCase("\"javascript:alert(1)\"", TestName = "Site_invalid_link(javascript)")]
+    [TestCase("\"JAVASCRIPT:alert(1)\"", TestName = "Site_invalid_link(uppercase javascript)")]
+    [TestCase("\"data:text/html,<script>alert(1)<\\/script>\"", TestName = "Site_invalid_link(data)")]
+    [TestCase("\" javascript:alert(1)\"", TestName = "Site_invalid_link(leading space)")]
+    [TestCase("42", TestName = "Site_invalid_link(not a string)")]
+    [TestCase("{ \"url\": \"/a\" }", TestName = "Site_invalid_link(object)")]
+    public void Site_invalid_link_falls_back_to_the_theme_value(string link)
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithLink);
+
+        var resolution = Resolve($$"""{ "sections": { "hero": { "fields": { "cta_link": {{link}} } } } }""", harness);
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteInvalidLink) }));
+        Assert.That(Field(resolution, "cta_link"), Is.EqualTo("/inventory"));
+    }
+
+    [TestCase("https://example.com/sale")]
+    [TestCase("/inventory?make=Example")]
+    [TestCase("mailto:sales@example.com")]
+    [TestCase("tel:+15551234567")]
+    public void Safe_links_are_used(string link)
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithLink);
+
+        var resolution = Resolve($$"""{ "sections": { "hero": { "fields": { "cta_link": "{{link}}" } } } }""", harness);
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Field(resolution, "cta_link"), Is.EqualTo(link));
+    }
+
+    [Test]
+    public void Only_link_fields_are_checked_as_links()
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithLink);
+
+        var resolution = Resolve("""{ "sections": { "hero": { "fields": { "headline": "javascript: is just text here" } } } }""", harness);
+
+        Assert.That(Problems(resolution), Is.Empty);
+    }
+
     [Test]
     public void Resolved_values_are_copies_of_the_site_values()
     {

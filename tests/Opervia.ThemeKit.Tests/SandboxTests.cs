@@ -54,12 +54,38 @@ public class SandboxTests
         Assert.That(await engine.RenderHtmlAsync("{% render 'card', value: x %}", new JsonObject { ["x"] = Script }), Is.EqualTo(Escaped));
     }
 
+    [Test]
+    public async Task Rule1_captured_data_is_escaped_exactly_once()
+    {
+        // capture stores its output already encoded; writing it out must not encode it again (no &amp;lt;).
+        var html = await new EngineHarness().RenderHtmlAsync("{% capture c %}<b>{{ x }}</b>{% endcapture %}{{ c }}|{{ c | upcase }}", new JsonObject { ["x"] = Script });
+
+        Assert.That(html, Is.EqualTo($"<b>{Escaped}</b>|<B>{Escaped.ToUpperInvariant()}</B>"));
+        Assert.That(html, Does.Not.Contain("&amp;"));
+    }
+
     // §6.2 Neutralize raw.
 
     [Test]
     public async Task Rule2_raw_filter_does_not_bypass_encoding()
     {
         Assert.That(await new EngineHarness().RenderHtmlAsync("{{ x | raw }}", new JsonObject { ["x"] = Script }), Is.EqualTo(Escaped));
+    }
+
+    // safe_url: the one URL rule (UrlRules), as a filter.
+
+    [TestCase("https://example.com/a?b=1", "https://example.com/a?b=1")]
+    [TestCase("/inventory", "/inventory")]
+    [TestCase("mailto:sales@example.com", "mailto:sales@example.com")]
+    [TestCase("tel:+15551234567", "tel:+15551234567")]
+    [TestCase("javascript:alert(1)", "")]
+    [TestCase("JaVaScRiPt:alert(1)", "")]
+    [TestCase("data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "")]
+    [TestCase("java\tscript:alert(1)", "")]
+    public async Task Safe_url_filter_keeps_safe_urls_and_drops_others(string url, string expected)
+    {
+        var html = await new EngineHarness().RenderHtmlAsync("<a href=\"{{ u | safe_url }}\">", new JsonObject { ["u"] = url });
+        Assert.That(html, Is.EqualTo($"<a href=\"{System.Text.Encodings.Web.HtmlEncoder.Default.Encode(expected)}\">"));
     }
 
     // §6.3 Limits: each stops the render with its own problem code, never hangs.
@@ -113,7 +139,7 @@ public class SandboxTests
     [Test]
     public async Task Rule3_huge_collection_hits_max_collection_size()
     {
-        var problem = await AssertStops(new EngineHarness(), "{{ (1..20000) | size }}", ProblemCodes.RenderError);
+        var problem = await AssertStops(new EngineHarness(), "{{ (1..20000) | size }}", ProblemCodes.RenderMaxCollectionExceeded);
         Assert.That(problem.Message, Does.Contain("10000 items"));
     }
 

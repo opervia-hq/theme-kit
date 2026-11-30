@@ -178,13 +178,17 @@ Verify every Fluid API you use against the installed package (Fluid 3.0 README, 
 
 ## 7. Validation output
 
-All problems use one shape: `Problem(Path, Code, Message)`, where `Path` is relative to the theme root (with `:line` for template errors). Codes are stable, dotted and documented in `spec/theme-format.md`, e.g. `theme.missing_manifest`, `theme.missing_layouts`, `theme.invalid_json`, `token.invalid_type`, `token.missing_default`, `token.default_not_in_options`, `component.name_mismatch`, `component.missing_template`, `component.missing_schema`, `component.invalid_field_type`, `component.duplicate_variant`, `layout.invalid_front_matter`, `layout.unknown_section`, `template.parse_error`, `site.invalid_token_value`, `site.unknown_section`.
+All problems use one shape: `Problem(Path, Code, Message, Severity)`, where `Path` is relative to the theme root (with `:line` for template errors) and `Severity` is `Error` (the default) or `Warning`. Errors fail validation and block rendering; warnings are reported and block nothing. Codes are stable, dotted and documented in `spec/theme-format.md`, e.g. `theme.missing_manifest`, `theme.missing_layouts`, `theme.invalid_json`, `token.invalid_type`, `token.missing_default`, `token.default_not_in_options`, `component.name_mismatch`, `component.missing_template`, `component.missing_schema`, `component.invalid_field_type`, `component.duplicate_variant`, `layout.invalid_front_matter`, `layout.unknown_section`, `template.parse_error`, `site.invalid_token_value`, `site.unknown_section`, `site.invalid_link`.
 
-Render failures are problems too, never engine exceptions, with the rendered template's path: `render.max_steps_exceeded`, `render.max_recursion_exceeded`, `render.max_output_exceeded`, `render.timeout`, `render.error` (anything else, including the collection-size limit). Parse errors stay `template.parse_error` with `path:line`.
+Warnings, found by template analysis when compiling: `template.unsafe_url` (an output at the start of an `href` or `src` value without `| safe_url` as its last filter) and `template.data_in_style` (an output inside a `style` attribute or `<style>` element; values reach CSS only through tokens and `{% theme_styles %}`).
 
-A full validation is **load + validate + compile**: `ThemeLoader` (unreadable files), `ThemeValidator` (the JSON contract) and `ThemeRenderer.Compile` (Liquid syntax, template size and `{% section %}` references, found by template analysis). None of the three alone is enough.
+Render failures are problems too, never engine exceptions, with the rendered template's path: `render.max_steps_exceeded`, `render.max_recursion_exceeded`, `render.max_output_exceeded`, `render.max_collection_exceeded`, `render.timeout`, `render.error` (anything else). Parse errors stay `template.parse_error` with `path:line`.
 
-The CLI prints one problem per line and exits `0` (valid), `1` (problems), `2` (usage error).
+Links: a `link` field value, and anything passed through the `safe_url` filter, must be relative or use `http`, `https`, `mailto` or `tel` (`UrlRules`). A site value that breaks this is `site.invalid_link`; `safe_url` turns it into `""`.
+
+A full validation is **load + validate + compile**: `ThemeLoader` (unreadable files), `ThemeValidator` (the JSON contract) and `ThemeRenderer.Compile` (Liquid syntax, template size, `{% section %}` references and the two warnings, found by template analysis). None of the three alone is enough.
+
+The CLI prints one problem per line (`path: code: message`, or `path: code: warning: message`) and exits `0` (no errors), `1` (errors), `2` (usage error).
 
 ## 8. Work order (one slice at a time; the human commits each)
 

@@ -14,6 +14,9 @@ public sealed record RendererCompileResult(ThemeRenderer? Renderer, IReadOnlyLis
 /// </summary>
 public sealed class ThemeRenderer
 {
+    /// <summary>The filter that makes a URL safe (<see cref="UrlRules"/>); every engine must provide it.</summary>
+    public const string SafeUrlFilter = "safe_url";
+
     private readonly Theme theme;
     private readonly ITemplateEngine engine;
     private readonly IReadOnlyDictionary<string, ICompiledTemplate> layouts;
@@ -30,9 +33,10 @@ public sealed class ThemeRenderer
     }
 
     /// <summary>
-    /// Compiles every layout, component and snippet, then checks what they use. Problems: <c>template.parse_error</c>,
-    /// <c>template.too_large</c> and <c>layout.unknown_section</c>. Run after <see cref="ThemeValidator"/>: a full
-    /// validation is load + validate + compile.
+    /// Compiles every layout, component and snippet, then checks what they use. Errors: <c>template.parse_error</c>,
+    /// <c>template.too_large</c> and <c>layout.unknown_section</c>. Warnings: <c>template.unsafe_url</c> and
+    /// <c>template.data_in_style</c>. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
+    /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
     /// </summary>
     public static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
     {
@@ -65,19 +69,34 @@ public sealed class ThemeRenderer
 
         foreach (var template in compiled.Layouts.Values.Concat(compiled.Components.Values).Concat(compiled.Partials.Values).Distinct())
         {
-            foreach (var section in engine.Analyze(template).Sections)
+            var analysis = engine.Analyze(template);
+            foreach (var section in analysis.Sections)
             {
                 if (!theme.Components.ContainsKey(section.Name))
                 {
-                    var path = section.Line is { } line ? $"{template.Path}:{line}" : template.Path;
-                    problems.Add(new Problem(path, ProblemCodes.LayoutUnknownSection, $"{{% section \"{section.Name}\" %}}: there is no component \"{section.Name}\"."));
+                    problems.Add(new Problem(At(template, section.Line), ProblemCodes.LayoutUnknownSection, $"{{% section \"{section.Name}\" %}}: there is no component \"{section.Name}\"."));
+                }
+            }
+
+            foreach (var output in analysis.PlacedOutputs)
+            {
+                if (output.Placement == OutputPlacement.UrlAttributeStart && output.Filters is not [.., SafeUrlFilter])
+                {
+                    problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateUnsafeUrl, $"{output.Attribute}=\"{{{{ {output.Variable ?? "…"} }}}}\" lets data choose the URL's scheme, e.g. javascript:. End the output with | safe_url.", ProblemSeverity.Warning));
+                }
+                else if (output.Placement is OutputPlacement.StyleAttribute or OutputPlacement.StyleElement)
+                {
+                    var where = output.Placement == OutputPlacement.StyleAttribute ? "a style=\"…\" attribute" : "a <style> element";
+                    problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateDataInStyle, $"{{{{ {output.Variable ?? "…"} }}}} writes data into {where}. Values reach CSS only through theme tokens and {{% theme_styles %}}.", ProblemSeverity.Warning));
                 }
             }
         }
 
-        return problems.Count > 0
+        return problems.Any(p => p.IsError)
             ? new RendererCompileResult(null, problems)
             : new RendererCompileResult(new ThemeRenderer(theme, engine, compiled), problems);
+
+        static string At(ICompiledTemplate template, int? line) => line is { } l ? $"{template.Path}:{l}" : template.Path;
 
         void Add(Dictionary<string, ICompiledTemplate> into, string name, TemplateSource source)
         {

@@ -78,10 +78,35 @@ public class CliTests
         Assert.That(run.ExitCode, Is.EqualTo(Problems));
         Assert.That(run.StdoutLines.Select(Code), Is.EquivalentTo(new[] { ProblemCodes.ThemeInvalidJson, ProblemCodes.TokenInvalidDefault, ProblemCodes.TemplateParseError }));
         Assert.That(run.StdoutLines, Does.Contain("snippets/card.liquid:1: template.parse_error: Invalid 'if' tag (column 6)"));
-        Assert.That(run.Stderr, Does.Contain("3 problems"));
+        Assert.That(run.Stderr, Does.Contain("3 errors, 0 warnings"));
+    }
+
+    [Test]
+    public async Task Validate_with_only_warnings_prints_them_and_exits_0()
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", "<a href=\"{{ record.link }}\">");
+
+        var run = await CliRunner.RunAsync("validate", harness.Theme.Root);
+
+        Assert.That(run.ExitCode, Is.EqualTo(Ok));
+        Assert.That(run.StdoutLines, Is.EqualTo(new[] { "snippets/card.liquid:1: template.unsafe_url: warning: href=\"{{ record.link }}\" lets data choose the URL's scheme, e.g. javascript:. End the output with | safe_url." }));
+        Assert.That(run.Stderr, Does.Contain("0 errors, 1 warning"));
     }
 
     // render
+
+    [Test]
+    public async Task Render_with_only_theme_warnings_prints_them_and_exits_0()
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", "<a href=\"{{ record.slug }}\">{{ record.model }}</a>");
+        var data = Write(harness.Theme, "data.json", RenderHarness.Inventory().ToJsonString());
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "home", "--data", data);
+
+        Assert.That(run.ExitCode, Is.EqualTo(Ok));
+        Assert.That(run.Stdout, Does.Contain("<a href=\"a\">Alpha</a>"));
+        Assert.That(run.StderrLines.Select(Code), Is.EqualTo(new[] { ProblemCodes.TemplateUnsafeUrl }));
+    }
 
     [Test]
     public async Task Render_writes_html_to_stdout()

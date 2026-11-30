@@ -4,9 +4,22 @@ namespace Opervia.ThemeKit.Format;
 /// One problem found in a theme. <paramref name="Path"/> is relative to the theme root,
 /// uses forward slashes, and ends in <c>:line</c> when the line is known.
 /// </summary>
-public sealed record Problem(string Path, string Code, string Message)
+/// <param name="Severity">
+/// <see cref="ProblemSeverity.Error"/> (the default) fails validation and blocks rendering;
+/// <see cref="ProblemSeverity.Warning"/> is reported but blocks nothing.
+/// </param>
+public sealed record Problem(string Path, string Code, string Message, ProblemSeverity Severity = ProblemSeverity.Error)
 {
-    public override string ToString() => $"{Path}: {Code}: {Message}";
+    public bool IsError => Severity == ProblemSeverity.Error;
+
+    /// <summary><c>path: code: message</c>, or <c>path: code: warning: message</c> for a warning.</summary>
+    public override string ToString() => IsError ? $"{Path}: {Code}: {Message}" : $"{Path}: {Code}: warning: {Message}";
+}
+
+public enum ProblemSeverity
+{
+    Error,
+    Warning,
 }
 
 /// <summary>Stable problem codes, documented in <c>spec/theme-format.md</c>.</summary>
@@ -43,6 +56,10 @@ public static class ProblemCodes
     public const string TemplateParseError = "template.parse_error";
     public const string TemplateTooLarge = "template.too_large";
 
+    // Warnings raised when a theme is compiled.
+    public const string TemplateUnsafeUrl = "template.unsafe_url";
+    public const string TemplateDataInStyle = "template.data_in_style";
+
     // Raised when a data file is read.
     public const string DataInvalidJson = "data.invalid_json";
 
@@ -50,6 +67,7 @@ public static class ProblemCodes
     public const string RenderMaxStepsExceeded = "render.max_steps_exceeded";
     public const string RenderMaxRecursionExceeded = "render.max_recursion_exceeded";
     public const string RenderMaxOutputExceeded = "render.max_output_exceeded";
+    public const string RenderMaxCollectionExceeded = "render.max_collection_exceeded";
     public const string RenderTimeout = "render.timeout";
     public const string RenderError = "render.error";
 
@@ -60,4 +78,5 @@ public static class ProblemCodes
     public const string SiteMissingBrand = "site.missing_brand";
     public const string SiteUnknownSection = "site.unknown_section";
     public const string SiteUnknownVariant = "site.unknown_variant";
+    public const string SiteInvalidLink = "site.invalid_link";
 }

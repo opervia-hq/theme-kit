@@ -1,9 +1,9 @@
 <section class="hero hero--{{ variant }}">
   <div class="hero__text">
     <h1>{{ fields.headline }}</h1>
-    <a class="button" href="{{ fields.cta_link }}">{{ fields.cta_label }}</a>
+    <a class="button" href="{{ fields.cta_link | safe_url }}">{{ fields.cta_label }}</a>
   </div>
   {% if fields.image %}
-    <img class="hero__image" src="{{ fields.image.url }}" alt="{{ fields.image.alt }}" width="{{ fields.image.width }}" height="{{ fields.image.height }}">
+    <img class="hero__image" src="{{ fields.image.url | safe_url }}" alt="{{ fields.image.alt }}" width="{{ fields.image.width }}" height="{{ fields.image.height }}">
   {% endif %}
 </section>

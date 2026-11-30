@@ -33,8 +33,9 @@ internal static class CliApp
               --data <file>     Data. Default: the theme folder's data.json, if any.
           help                  Show this help.
 
-        Problems are printed one per line as "path: code: message".
-        Exit codes: 0 no problems, 1 problems, 2 usage error.
+        Problems are printed one per line as "path: code: message";
+        warnings as "path: code: warning: message".
+        Exit codes: 0 no errors (warnings allowed), 1 errors, 2 usage error.
         """;
 
     private static readonly HashSet<string> NoOptions = [];
@@ -105,15 +106,20 @@ internal static class CliApp
         var check = Check(themeDirectory);
 
         WriteProblems(stdout, check.Problems);
-        stderr.WriteLine(check.IsValid
+        var errors = check.Errors.Count();
+        var warnings = check.Warnings.Count();
+        stderr.WriteLine(errors + warnings == 0
             ? $"{themeDirectory}: no problems"
-            : $"{themeDirectory}: {check.Problems.Count} problem{(check.Problems.Count == 1 ? "" : "s")}");
+            : $"{themeDirectory}: {Count(errors, "error")}, {Count(warnings, "warning")}");
         return check.IsValid ? ExitOk : ExitProblems;
+
+        static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
     }
 
     /// <summary>
     /// Renders one layout. HTML goes to standard output (or <c>--out</c>), problems to standard error.
     /// Site problems are reported but the page still renders with the theme's fallbacks (exit 1).
+    /// Theme warnings are reported and change nothing.
     /// </summary>
     private static async Task<int> RenderAsync(CliArguments args, TextWriter stdout, TextWriter stderr)
     {
@@ -127,6 +133,7 @@ internal static class CliApp
             return ExitProblems;
         }
 
+        WriteProblems(stderr, check.Warnings);
         var siteProblems = new List<Problem>();
         var site = SiteConfig.Empty;
         var sitePath = SiteLoader.DefaultFileName;
@@ -184,7 +191,7 @@ internal static class CliApp
             stdout.Write(html);
         }
 
-        return siteProblems.Count == 0 ? ExitOk : ExitProblems;
+        return siteProblems.Any(p => p.IsError) ? ExitProblems : ExitOk;
     }
 
     /// <summary>Serves the theme until Ctrl+C. Problems are shown in the browser, so the command itself only fails on usage.</summary>

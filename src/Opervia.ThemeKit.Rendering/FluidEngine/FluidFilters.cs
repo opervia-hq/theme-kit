@@ -27,6 +27,14 @@ internal static class FluidFilters
         filters.AddFilter("money", Money);
         filters.AddFilter("number", Number);
         filters.AddFilter("asset_url", AssetUrl);
+        filters.AddFilter(ThemeRenderer.SafeUrlFilter, SafeUrl);
+    }
+
+    /// <summary>The URL unchanged when <see cref="Format.UrlRules.IsSafe"/> allows it, otherwise <c>""</c>.</summary>
+    private static ValueTask<FluidValue> SafeUrl(FluidValue input, FilterArguments arguments, TemplateContext context)
+    {
+        var url = input.ToStringValue(context);
+        return ValueTask.FromResult(Format.UrlRules.IsSafe(url) ? StringValue.Create(url) : StringValue.Empty);
     }
 
     /// <summary>Returns the value as an ordinary string, so it is HTML-encoded like any other output.</summary>

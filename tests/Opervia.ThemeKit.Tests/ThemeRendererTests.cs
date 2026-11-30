@@ -61,6 +61,67 @@ public class ThemeRendererTests
         }));
     }
 
+    // Compile warnings
+
+    [Test]
+    public void Template_unsafe_url_warns_with_the_line_and_still_compiles()
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", "<p>\n<a href=\"{{ record.link }}\">x</a></p>");
+
+        var result = ThemeRenderer.Compile(harness.Load());
+
+        var warning = result.Problems.Single();
+        Assert.That((warning.Path, warning.Code, warning.Severity), Is.EqualTo(("snippets/card.liquid:2", ProblemCodes.TemplateUnsafeUrl, ProblemSeverity.Warning)));
+        Assert.That(warning.Message, Does.Contain("href=\"{{ record.link }}\"").And.Contain("| safe_url"));
+        Assert.That(result.Renderer, Is.Not.Null, "warnings don't block rendering");
+    }
+
+    [TestCase("<a href=\"{{ record.link | safe_url }}\">", TestName = "Template_unsafe_url_is_silent_when_safe_url_comes_last(alone)")]
+    [TestCase("<a href=\"{{ record.link | strip | safe_url }}\">", TestName = "Template_unsafe_url_is_silent_when_safe_url_comes_last(after another filter)")]
+    public void Template_unsafe_url_is_silent_when_safe_url_comes_last(string template)
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", template);
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
+    [Test]
+    public void Template_unsafe_url_warns_when_a_filter_follows_safe_url()
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", "<a href=\"{{ record.link | safe_url | prepend: record.scheme }}\">");
+        Assert.That(Codes(harness.CompileProblems()), Is.EqualTo(new[] { ("snippets/card.liquid:1", ProblemCodes.TemplateUnsafeUrl) }));
+    }
+
+    [TestCase("<p style=\"color: {{ record.color }}\">", TestName = "Template_data_in_style_warns(attribute)")]
+    [TestCase("<style>.card { color: {{ record.color }}; }</style>", TestName = "Template_data_in_style_warns(element)")]
+    [TestCase("<p style=\"color: {{ site.tokens.density }}\">", TestName = "Template_data_in_style_warns(even token values)")]
+    public void Template_data_in_style_warns(string template)
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", template);
+
+        var problems = harness.CompileProblems();
+
+        Assert.That(problems.Select(p => (p.Path, p.Code, p.Severity)), Is.EqualTo(new[] { ("snippets/card.liquid:1", ProblemCodes.TemplateDataInStyle, ProblemSeverity.Warning) }));
+        Assert.That(problems[0].Message, Does.Contain("theme_styles"));
+    }
+
+    [Test]
+    public void Warnings_alone_leave_the_theme_valid()
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", "<a href=\"{{ record.link }}\" style=\"color: {{ record.color }}\">");
+
+        var check = ThemeCheck.Run(harness.Theme.Root);
+
+        Assert.That(check.Warnings.Select(p => p.Code), Is.EquivalentTo(new[] { ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle }));
+        Assert.That((check.IsValid, check.Renderer is not null), Is.EqualTo((true, true)));
+    }
+
+    [Test]
+    public void Problem_text_marks_warnings()
+    {
+        Assert.That(new Problem("a.liquid:3", "template.unsafe_url", "m", ProblemSeverity.Warning).ToString(), Is.EqualTo("a.liquid:3: template.unsafe_url: warning: m"));
+        Assert.That(new Problem("a.liquid:3", "template.parse_error", "m").ToString(), Is.EqualTo("a.liquid:3: template.parse_error: m"));
+    }
+
     [Test]
     public void Section_tags_in_comments_and_raw_blocks_are_not_checked()
     {

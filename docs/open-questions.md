@@ -15,7 +15,11 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 
 ## Rendering
 
-9. **URLs in data are encoded but not scheme-checked.** A `link` field or image `url` of `javascript:…` is HTML-encoded, but it would still be a working `href`. Should `link` and image URLs be limited to `http`, `https`, relative and `mailto`? This belongs with `richtext` sanitization.
+9. ~~**URLs in data are encoded but not scheme-checked.**~~ **Mostly resolved:** `link` field values from the site are checked (`site.invalid_link`), `safe_url` applies the same rule in templates, and compiling warns when an `href`/`src` value starts with an output without it (`template.unsafe_url`). Still open:
+   - Theme-authored link defaults (schema `default`, theme `defaults`) are not checked; they come from the theme author, not the API.
+   - Image `url` values (`{url, alt, …}`) have no type check of their own; templates should pass them through `safe_url`, and the warning says so.
+   - The warning covers `href` and `src` only, not `action`, `formaction`, `srcset`, `poster`, `xlink:href` or URLs inside `srcdoc`.
+   - The check reads the template's literal text, so an attribute built across a `{% capture %}`, or written by a snippet, isn't seen.
 10. **`{% theme_styles %}` links `assets/theme.css`** with a `<link>` tag rather than inlining it, so theme CSS never has to be escaped.
 11. **Sections are isolated like `{% render %}`**: they see `site`, `records`, `record`, `fields` and `variant`, but not the layout's `assign`ed variables.
 12. **Component templates are renderable as partials** with `{% render "components/<name>" %}` (no `fields` or `variant`). Snippets use the bare name. Is the direct component render useful, or should only `{% section %}` render components?
@@ -25,7 +29,7 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 16. **Token values are checked once per render, up front**, so a host-supplied invalid token fails the render even if that layout doesn't use `{% theme_styles %}`.
 17. **Render problems point at the layout**, not the section or snippet where the failure happened; the message carries the detail. Fluid doesn't report which partial was running when a limit was hit.
 18. **Unknown snippets are found only at render time** (`render.error`). Analysis already lists every `{% render %}` name, so compiling could report them; that needs a new code (e.g. `template.unknown_snippet`).
-19. **The collection-size limit is `render.error`**, since there is no dedicated code for it.
+19. ~~**The collection-size limit is `render.error`**~~ **Resolved:** it has its own code, `render.max_collection_exceeded`.
 
 ## Command line
 
@@ -42,3 +46,9 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 27. **Requests are handled one at a time.** Each one re-reads and re-checks the whole theme (a few milliseconds for the starter), which keeps the server simple and always current. A large theme might feel slow; a file watcher with a cache would be the next step.
 28. **There is no live reload** (the browser doesn't refresh itself); you refresh the page.
 29. **Asset links are refused even inside the theme**, e.g. `assets/img` linked to another folder in the same theme. Simplest rule that can't be tricked; widen if themes need it.
+
+## Rendering, continued
+
+30. **JSON-LD needs its own tag.** Structured data (`<script type="application/ld+json">`) is needed for SEO, e.g. a vehicle's schema.org `Product` or `Car`. Writing it by hand with `{{ … }}` inside `<script>` is unsafe: HTML encoding doesn't apply inside script text, and a value containing `</script>` ends the element. Proposal: a `{% json_ld %}` tag (or `json_ld` filter) that serializes a JSON value and escapes `<` as `\u003c` (and `>`, `&`, U+2028, U+2029 likewise), so nothing in the data can close the script element. Which values may it take: `record`, `fields`, a literal object built in the template, or all of them?
+31. **`template.data_in_style` also fires for token values** (`style="color: {{ site.tokens.x }}"`). They are validated, but `var(--x)` from `{% theme_styles %}` is the supported way, so the warning keeps one rule with no exceptions.
+32. **Warnings appear only in the dev server's console**, not in the browser, so a page with warnings looks normal. A small banner on the page would make them harder to miss, but would change the page being previewed.

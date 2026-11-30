@@ -110,7 +110,7 @@ internal sealed partial class FluidTemplateEngine : ITemplateEngine
                 var m when m.Contains("steps", StringComparison.Ordinal) => Fail(ProblemCodes.RenderMaxStepsExceeded, $"The render exceeded the limit of {limits.MaxSteps} steps."),
                 var m when m.Contains("recursion", StringComparison.Ordinal) => Fail(ProblemCodes.RenderMaxRecursionExceeded, $"Templates were nested more than {limits.MaxRecursion} levels deep ({{% render %}} or {{% section %}})."),
                 var m when m.Contains("output size", StringComparison.Ordinal) => Fail(ProblemCodes.RenderMaxOutputExceeded, $"The output exceeded {limits.MaxOutputSize} characters."),
-                var m when m.Contains("collection size", StringComparison.Ordinal) => Fail(ProblemCodes.RenderError, $"A list exceeded {limits.MaxCollectionSize} items."),
+                var m when m.Contains("collection size", StringComparison.Ordinal) => Fail(ProblemCodes.RenderMaxCollectionExceeded, $"A list exceeded {limits.MaxCollectionSize} items."),
                 var m => Fail(ProblemCodes.RenderError, m),
             };
         }
