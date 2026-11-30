@@ -1,0 +1,454 @@
+using System.Reflection;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+using System.Text.Json.Nodes;
+
+namespace Opervia.ThemeKit.Tests.Mcp;
+
+/// <summary><c>opervia-theme-mcp</c> (slice 10), driven over stdio like any MCP client.</summary>
+public class McpServerTests
+{
+    private static readonly string RepoRoot = typeof(McpServerTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+        .Single(a => a.Key == "RepoRoot").Value!;
+
+    private static readonly string[] ToolNames = ["validate_theme", "render_layout", "explain_problem", "describe_format", "scaffold_component"];
+
+    private TempTheme folder = null!;
+    private string theme = null!;
+    private string secret = null!;
+
+    [SetUp]
+    public void SetUp()
+    {
+        // <temp>/theme is the starter; <temp>/outside.json sits next to it, outside the theme folder.
+        folder = new TempTheme();
+        theme = Path.Combine(folder.Root, "theme");
+        var starter = Path.Combine(RepoRoot, "templates", "starter");
+        foreach (var file in Directory.EnumerateFiles(starter, "*", SearchOption.AllDirectories))
+        {
+            var target = Path.Combine(theme, Path.GetRelativePath(starter, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
+
+        secret = Path.Combine(folder.Root, "outside.json");
+        File.WriteAllText(secret, """{ "inventory": [ { "slug": "SECRET" } ], "tokens": { "color.primary": "#000000" } }""");
+    }
+
+    [TearDown]
+    public void TearDown() => folder.Dispose();
+
+    // Protocol
+
+    [Test]
+    public async Task Initialize_names_the_server_and_offers_tools()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        Assert.That(server.InitializeResult["protocolVersion"]!.GetValue<string>(), Is.EqualTo(McpServerProcess.ProtocolVersion));
+        Assert.That(server.InitializeResult["serverInfo"]!["name"]!.GetValue<string>(), Is.EqualTo("opervia-theme"));
+        Assert.That(server.InitializeResult["capabilities"]!["tools"], Is.Not.Null);
+        Assert.That(server.InitializeResult["instructions"]!.GetValue<string>(), Does.Contain(Path.GetFullPath(theme)));
+    }
+
+    [Test]
+    public async Task Lists_exactly_the_five_tools_with_descriptions_and_schemas()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var tools = (await server.RequestAsync("tools/list"))["tools"]!.AsArray().Select(t => t!.AsObject()).ToList();
+
+        Assert.That(tools.Select(t => t["name"]!.GetValue<string>()), Is.EquivalentTo(ToolNames));
+        foreach (var tool in tools)
+        {
+            Assert.That(tool["description"]!.GetValue<string>(), Is.Not.Empty);
+            Assert.That(tool["inputSchema"]!["type"]!.GetValue<string>(), Is.EqualTo("object"));
+            Assert.That(tool["annotations"]!["openWorldHint"]!.GetValue<bool>(), Is.False, "no tool reaches outside the theme folder");
+            Assert.That(tool["annotations"]!["destructiveHint"]!.GetValue<bool>(), Is.False);
+        }
+
+        var readOnly = tools.Where(t => t["annotations"]!["readOnlyHint"]!.GetValue<bool>()).Select(t => t["name"]!.GetValue<string>());
+        Assert.That(readOnly, Is.EquivalentTo(ToolNames.Except(["scaffold_component"])));
+
+        var render = tools.Single(t => t["name"]!.GetValue<string>() == "render_layout");
+        Assert.That(render["inputSchema"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()), Is.EqualTo(new[] { "layout" }));
+    }
+
+    [Test]
+    public async Task Standard_output_carries_only_protocol_messages()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        await server.CallToolAsync("validate_theme");
+        await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" });
+        await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "nope" });
+
+        Assert.That(server.StrayOutput, Is.Empty);
+    }
+
+    [Test]
+    public async Task Without_a_theme_folder_it_prints_usage_and_exits_2()
+    {
+        var (exit, stdout, stderr) = await McpServerProcess.RunAsync();
+
+        Assert.That(exit, Is.EqualTo(2));
+        Assert.That(stdout, Is.Empty);
+        Assert.That(stderr, Does.Contain("usage: opervia-theme-mcp <theme-folder>"));
+    }
+
+    [Test]
+    public async Task A_missing_theme_folder_exits_2()
+    {
+        var (exit, stdout, stderr) = await McpServerProcess.RunAsync(Path.Combine(folder.Root, "nope"));
+
+        Assert.That(exit, Is.EqualTo(2));
+        Assert.That(stdout, Is.Empty);
+        Assert.That(stderr, Does.Contain("theme folder not found"));
+    }
+
+    // validate_theme
+
+    [Test]
+    public async Task Validate_theme_reports_the_starter_valid()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = Structured(await server.CallToolAsync("validate_theme"));
+
+        Assert.That(result["valid"]!.GetValue<bool>(), Is.True);
+        Assert.That(result["errors"]!.GetValue<int>(), Is.Zero);
+        Assert.That(result["problems"]!.AsArray(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Validate_theme_reports_every_problem_with_path_code_and_severity()
+    {
+        File.WriteAllText(Path.Combine(theme, "snippets", "head.liquid"), "{% if %}");
+        File.AppendAllText(Path.Combine(theme, "components", "hero", "hero.liquid"), "<a href=\"{{ fields.cta_link }}\">x</a>");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("validate_theme"));
+        var problems = result["problems"]!.AsArray().Select(p => p!.AsObject()).ToList();
+
+        Assert.That(result["valid"]!.GetValue<bool>(), Is.False);
+        Assert.That(result["errors"]!.GetValue<int>(), Is.EqualTo(1));
+        Assert.That(result["warnings"]!.GetValue<int>(), Is.EqualTo(1));
+        var parse = problems.Single(p => p["code"]!.GetValue<string>() == "template.parse_error");
+        Assert.That(parse["path"]!.GetValue<string>(), Is.EqualTo("snippets/head.liquid:1"));
+        Assert.That(parse["severity"]!.GetValue<string>(), Is.EqualTo("error"));
+        var warning = problems.Single(p => p["code"]!.GetValue<string>() == "template.unsafe_url");
+        Assert.That(warning["severity"]!.GetValue<string>(), Is.EqualTo("warning"));
+        Assert.That(warning["text"]!.GetValue<string>(), Does.StartWith("components/hero/hero.liquid:10: template.unsafe_url: warning: "));
+    }
+
+    // render_layout
+
+    [Test]
+    public async Task Render_layout_uses_the_theme_folders_site_and_data_by_default()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
+
+        Assert.That(result["html"]!.GetValue<string>(), Does.Contain("Spring sale").And.Contain("2024 Example SUV"));
+        Assert.That(result["problems"]!.AsArray(), Is.Empty);
+    }
+
+    [Test]
+    public async Task Render_layout_renders_a_record()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "vehicle", ["key"] = "2023-example-sedan" }));
+
+        Assert.That(result["html"]!.GetValue<string>(), Does.Contain("<h1>2023 Example Sedan</h1>"));
+    }
+
+    [Test]
+    public async Task The_text_copy_of_a_result_is_readable_json()
+    {
+        // Clients that ignore structuredContent read the text block; HTML in it must not be <-escaped.
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "vehicle", ["key"] = "2023-example-sedan" });
+
+        var text = Text(result);
+        Assert.That(text, Does.Contain("<h1>2023 Example Sedan</h1>").And.Not.Contain("\\u003C"));
+        Assert.That(JsonNode.Parse(text)!["html"]!.GetValue<string>(), Is.EqualTo(Structured(result)["html"]!.GetValue<string>()));
+    }
+
+    [Test]
+    public async Task Render_layout_takes_site_and_data_files_inside_the_theme()
+    {
+        Directory.CreateDirectory(Path.Combine(theme, "samples"));
+        File.WriteAllText(Path.Combine(theme, "samples", "site.json"), """{ "brand": { "logo": { "url": "/assets/logo.svg", "alt": "x" } }, "sections": { "hero": { "fields": { "headline": "Autumn deals" } } } }""");
+        File.WriteAllText(Path.Combine(theme, "samples", "data.json"), """{ "inventory": [ { "slug": "a", "year": 2020, "make": "Example", "model": "Coupe", "price": 1 } ] }""");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["site"] = "samples/site.json", ["data"] = "samples/data.json" }));
+
+        Assert.That(result["html"]!.GetValue<string>(), Does.Contain("Autumn deals").And.Contain("2020 Example Coupe").And.Not.Contain("Spring sale"));
+    }
+
+    [Test]
+    public async Task Render_layout_reports_site_problems_and_still_renders()
+    {
+        File.WriteAllText(Path.Combine(theme, "site.json"), """{ "sections": { "hero": { "fields": { "cta_link": "javascript:alert(1)" } } } }""");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
+        var codes = result["problems"]!.AsArray().Select(p => p!["code"]!.GetValue<string>());
+
+        Assert.That(codes, Is.EquivalentTo(new[] { "site.missing_brand", "site.invalid_link" }));
+        Assert.That(result["html"]!.GetValue<string>(), Does.Contain("Find your next car").And.Not.Contain("javascript:"));
+    }
+
+    [Test]
+    public async Task Render_layout_returns_no_html_when_the_theme_has_errors()
+    {
+        File.WriteAllText(Path.Combine(theme, "snippets", "head.liquid"), "{% if %}");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
+
+        Assert.That(result["html"], Is.Null);
+        Assert.That(result["problems"]!.AsArray().Select(p => p!["code"]!.GetValue<string>()), Does.Contain("template.parse_error"));
+    }
+
+    [Test]
+    public async Task Render_layout_of_an_unknown_layout_is_a_tool_error_listing_the_layouts()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "nope" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("no layout \"nope\"").And.Contain("home, vehicle"));
+    }
+
+    // Paths outside the theme folder (AGENTS.md §8, slice 10: "a test proves paths outside the theme folder are refused")
+
+    private static IEnumerable<TestCaseData> OutsidePaths()
+    {
+        foreach (var argument in new[] { "site", "data" })
+        {
+            yield return new TestCaseData(argument, "../outside.json").SetArgDisplayNames(argument, "parent");
+            yield return new TestCaseData(argument, "..\\outside.json").SetArgDisplayNames(argument, "parent, backslash");
+            yield return new TestCaseData(argument, "layouts/../../outside.json").SetArgDisplayNames(argument, "down then out");
+            yield return new TestCaseData(argument, "ABSOLUTE").SetArgDisplayNames(argument, "absolute");
+            yield return new TestCaseData(argument, "/outside.json").SetArgDisplayNames(argument, "rooted");
+            yield return new TestCaseData(argument, "").SetArgDisplayNames(argument, "empty");
+        }
+    }
+
+    [TestCaseSource(nameof(OutsidePaths))]
+    public async Task Paths_outside_the_theme_folder_are_refused(string argument, string path)
+    {
+        path = path == "ABSOLUTE" ? secret : path;
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "vehicle", ["key"] = "SECRET", [argument] = path });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("was refused"));
+        Assert.That(result.ToJsonString(), Does.Not.Contain("#000000").And.Not.Contain("<h1>"), "nothing was read from the outside file or rendered");
+    }
+
+    [Test]
+    public async Task Absolute_paths_are_refused_even_inside_the_theme()
+    {
+        // The rule is "relative to the theme folder", not just "ends up inside it".
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["site"] = Path.Combine(theme, "site.json") });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("must be relative to the theme folder"));
+    }
+
+    [Test]
+    public async Task Paths_with_a_NUL_character_are_refused()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["data"] = "data.json\0.txt" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("NUL character"));
+    }
+
+    [Test]
+    public async Task Paths_through_a_link_are_refused_even_when_the_link_is_inside()
+    {
+        var outside = Path.Combine(folder.Root, "outside");
+        Directory.CreateDirectory(outside);
+        File.Copy(secret, Path.Combine(outside, "data.json"));
+        var link = Path.Combine(theme, "linked");
+        await CreateDirectoryLinkAsync(link, outside);
+
+        try
+        {
+            await using var server = await McpServerProcess.StartAsync(theme);
+            var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "vehicle", ["key"] = "SECRET", ["data"] = "linked/data.json" });
+
+            Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+            Assert.That(Text(result), Does.Contain("link"));
+            Assert.That(result.ToJsonString(), Does.Not.Contain("<h1>"));
+        }
+        finally
+        {
+            Directory.Delete(link); // The link only, not its target.
+        }
+    }
+
+    [Test]
+    public async Task A_missing_file_inside_the_theme_is_a_tool_error()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["site"] = "missing.json" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("site file not found: missing.json"));
+    }
+
+    // explain_problem and describe_format
+
+    [TestCase("template.unsafe_url", "warning", "Layouts and templates")]
+    [TestCase("site.invalid_link", "error", "Site values")]
+    [TestCase("render.max_collection_exceeded", "error", "Render")]
+    public async Task Explain_problem_returns_the_spec_entry(string code, string severity, string category)
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = Structured(await server.CallToolAsync("explain_problem", new JsonObject { ["code"] = code }));
+
+        Assert.That(result["code"]!.GetValue<string>(), Is.EqualTo(code));
+        Assert.That(result["severity"]!.GetValue<string>(), Is.EqualTo(severity));
+        Assert.That(result["category"]!.GetValue<string>(), Is.EqualTo(category));
+        Assert.That(result["raisedWhen"]!.GetValue<string>(), Is.Not.Empty.And.Not.StartWith("**"));
+        Assert.That(result["path"]!.GetValue<string>(), Is.Not.Empty);
+    }
+
+    [Test]
+    public async Task Explain_problem_of_an_unknown_code_lists_the_codes()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("explain_problem", new JsonObject { ["code"] = "nope.nope" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("theme.missing_manifest").And.Contain("render.error"));
+    }
+
+    [Test]
+    public async Task Describe_format_returns_the_specification()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("describe_format");
+
+        var spec = File.ReadAllText(Path.Combine(RepoRoot, "spec", "theme-format.md")).Replace("\r\n", "\n");
+        Assert.That(Text(result), Is.EqualTo(spec));
+    }
+
+    // scaffold_component
+
+    [Test]
+    public async Task Scaffold_component_creates_a_component_that_validates_cleanly()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = Structured(await server.CallToolAsync("scaffold_component", new JsonObject { ["name"] = "promo-banner", ["variants"] = new JsonArray("wide", "narrow") }));
+
+        Assert.That(result["created"]!.AsArray().Select(p => p!.GetValue<string>()),
+            Is.EqualTo(new[] { "components/promo-banner/promo-banner.liquid", "components/promo-banner/promo-banner.schema.json" }));
+        Assert.That(File.Exists(Path.Combine(theme, "components", "promo-banner", "promo-banner.schema.json")), Is.True);
+
+        var check = Structured(await server.CallToolAsync("validate_theme"));
+        Assert.That(check["problems"]!.AsArray(), Is.Empty, "no errors and no warnings");
+    }
+
+    [Test]
+    public async Task Scaffold_component_never_overwrites()
+    {
+        var template = Path.Combine(theme, "components", "hero", "hero.liquid");
+        var before = File.ReadAllText(template);
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = await server.CallToolAsync("scaffold_component", new JsonObject { ["name"] = "hero" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("already exists"));
+        Assert.That(File.ReadAllText(template), Is.EqualTo(before));
+    }
+
+    [TestCase("../evil")]
+    [TestCase("..\\evil")]
+    [TestCase("a/b")]
+    [TestCase("Evil")]
+    [TestCase("")]
+    [TestCase("C:evil")]
+    public async Task Scaffold_component_refuses_names_that_are_not_plain_names(string name)
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("scaffold_component", new JsonObject { ["name"] = name });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("not a valid component name"));
+        Assert.That(Directory.EnumerateFileSystemEntries(folder.Root).Select(Path.GetFileName), Is.EquivalentTo(new[] { "theme", "outside.json" }), "nothing written next to the theme");
+        Assert.That(Directory.EnumerateDirectories(Path.Combine(theme, "components")).Select(Path.GetFileName), Is.EquivalentTo(new[] { "hero" }));
+    }
+
+    [Test]
+    public async Task Scaffold_component_refuses_a_linked_components_folder()
+    {
+        var outside = Path.Combine(folder.Root, "outside");
+        Directory.CreateDirectory(outside);
+        var components = Path.Combine(theme, "components");
+        Directory.Move(components, Path.Combine(folder.Root, "components-moved"));
+        await CreateDirectoryLinkAsync(components, outside);
+
+        try
+        {
+            await using var server = await McpServerProcess.StartAsync(theme);
+            var result = await server.CallToolAsync("scaffold_component", new JsonObject { ["name"] = "promo" });
+
+            Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+            Assert.That(Text(result), Does.Contain("link"));
+            Assert.That(Directory.EnumerateFileSystemEntries(outside), Is.Empty, "nothing written through the link");
+        }
+        finally
+        {
+            Directory.Delete(components);
+        }
+    }
+
+    // No network, no command execution
+
+    [Test]
+    public void The_server_assembly_references_no_network_or_process_api()
+    {
+        using var stream = File.OpenRead(McpServerProcess.McpPath);
+        using var pe = new PEReader(stream);
+        var metadata = pe.GetMetadataReader();
+        var references = metadata.AssemblyReferences.Select(h => metadata.GetString(metadata.GetAssemblyReference(h).Name)).ToList();
+
+        Assert.That(references, Does.Contain("Opervia.ThemeKit.Format").And.Contain("ModelContextProtocol.Core"), "the test reads the right assembly");
+        Assert.That(references, Has.None.StartsWith("System.Net").And.None.EqualTo("System.Diagnostics.Process").And.None.EqualTo("Opervia.ThemeKit.Cli"));
+    }
+
+    private static JsonObject Structured(JsonObject callResult)
+    {
+        Assert.That(callResult["isError"]?.GetValue<bool>() ?? false, Is.False, $"tool error: {Text(callResult)}");
+        return callResult["structuredContent"]!.AsObject();
+    }
+
+    private static string Text(JsonObject callResult) =>
+        string.Concat(callResult["content"]!.AsArray().Select(c => c!["text"]?.GetValue<string>()));
+
+    private static async Task CreateDirectoryLinkAsync(string link, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            // A junction needs no special rights on Windows, unlike a symbolic link.
+            var start = new System.Diagnostics.ProcessStartInfo("cmd") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] { "/c", "mklink", "/J", link, target }) start.ArgumentList.Add(arg);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            await process.WaitForExitAsync();
+            Assert.That(process.ExitCode, Is.Zero, "creating the junction");
+        }
+        else
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+
+        Assert.That(new DirectoryInfo(link).LinkTarget, Is.Not.Null, "the test needs a real link");
+    }
+}

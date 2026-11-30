@@ -1,3 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- The specification ships inside the assembly (FormatSpec), so every front end serves the repository's text. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\spec\theme-format.md" LogicalName="theme-format.md" />
+  </ItemGroup>
+
 </Project>

@@ -9,6 +9,7 @@ Build website themes in plain HTML and Liquid, preview them locally against your
 - **[Theme format specification](spec/theme-format.md)**: the `theme.json` design contract, component schemas, layouts, the tags and filters templates can use, and every problem code.
 - **Renderer**: sandboxed Liquid rendering for one site at a time. Data is treated as untrusted: output is always HTML-encoded, unsafe URLs are refused, and every render has limits on time, work and size.
 - **CLI** (`opervia-theme`): `init`, `validate`, `render` and `dev`, a local preview server that reads JSON files.
+- **MCP server** (`opervia-theme-mcp`): the same checks and rendering as tools for an AI assistant, for one theme folder, over stdio.
 - **[Conformance suite](spec/theme-format.md#conformance)**: example themes with the exact HTML they must render to. Any renderer for the format must pass them.
 
 ## Usage
@@ -18,6 +19,13 @@ You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). The CLI isn't
 ```text
 dotnet pack src/Opervia.ThemeKit.Cli -c Release -o ./artifacts
 dotnet tool install --global Opervia.ThemeKit.Cli --add-source ./artifacts
+```
+
+For the MCP server, also:
+
+```text
+dotnet pack src/Opervia.ThemeKit.Mcp -c Release -o ./artifacts
+dotnet tool install --global Opervia.ThemeKit.Mcp --add-source ./artifacts
 ```
 
 Create a theme, check it and preview it:
@@ -50,6 +58,32 @@ components/hero/hero.liquid:4: template.unsafe_url: warning: href="{{ fields.cta
 | `2` | Usage error, e.g. an unknown option or a missing file |
 
 `opervia-theme help` lists every option. The [specification](spec/theme-format.md) explains the theme format, the site and data files, and each problem code.
+
+### With an AI assistant (MCP)
+
+`opervia-theme-mcp <theme-folder>` gives an assistant five tools for that one folder: `validate_theme`, `render_layout`, `explain_problem`, `describe_format` and `scaffold_component`. It reads and writes only inside the folder, uses no network and runs no commands. See [MCP server](spec/theme-format.md#mcp-server).
+
+VS Code (`.vscode/mcp.json` in your workspace):
+
+```json
+{
+  "servers": {
+    "opervia-theme": {
+      "type": "stdio",
+      "command": "opervia-theme-mcp",
+      "args": ["${workspaceFolder}/my-theme"]
+    }
+  }
+}
+```
+
+Claude Code:
+
+```text
+claude mcp add opervia-theme -- opervia-theme-mcp /full/path/to/my-theme
+```
+
+Then ask, for example: "Validate the theme and fix any problems", or "Add a promo banner component to the home page".
 
 ## Building from source
 

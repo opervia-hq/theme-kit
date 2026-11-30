@@ -58,3 +58,9 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 33. **`guardrails.contrast` is read but not checked.** §5.2 shows `"contrast": "AA"` without saying what it applies to (token pairs? which ones?) or which levels are allowed. The spec lists it as "accepted, not checked yet".
 34. **`{% include %}` works**, as standard Liquid: it finds the same snippets as `{% render %}` but shares the caller's variables. Keep it, or remove it so every partial is isolated? Its not-found message also says `{% render "…" %}`.
 35. **Unknown filters are silently ignored**: `{{ x | saf_url }}` renders `x` unchanged. `template.unsafe_url` catches that typo in `href`/`src`, but nothing else does. Compiling could report unknown filter names (a new code, e.g. `template.unknown_filter`).
+
+## MCP server (slice 10)
+
+36. **Theme files are read through links.** The MCP server refuses links in the paths it is given, and the dev server refuses linked assets, but `ThemeLoader` follows a symbolic link or junction at `layouts/x.liquid`, in `components/` or `snippets/`, wherever it points. Template text can then reach a client, e.g. in a parse error. Should loading refuse links in a theme altogether (a new code, e.g. `theme.linked_file`)?
+37. **One server per theme folder.** `opervia-theme-mcp` serves the folder it was started with, and a client needs one entry per theme. A server for a workspace of themes would need each tool to take a theme path, checked against an allowed root.
+38. **`render_layout` returns the whole page** in the result, up to the 5,000,000-character output limit. A large page uses much of a model's context; a size cap or a summary option may be needed.
