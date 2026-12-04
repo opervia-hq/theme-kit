@@ -205,8 +205,89 @@ public class McpServerTests
 
         var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
 
-        Assert.That(result["html"], Is.Null);
+        AssertHtmlIsExplicitlyNull(result);
         Assert.That(result["problems"]!.AsArray().Select(p => p!["code"]!.GetValue<string>()), Does.Contain("template.parse_error"));
+    }
+
+    [Test]
+    public async Task Render_layout_returns_no_html_when_the_data_file_is_unreadable()
+    {
+        File.WriteAllText(Path.Combine(theme, "broken.json"), """{"inventory": [1,}""");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["data"] = "broken.json" }));
+
+        AssertHtmlIsExplicitlyNull(result);
+        var problem = result["problems"]!.AsArray().Single()!;
+        Assert.That(problem["code"]!.GetValue<string>(), Is.EqualTo("data.invalid_json"));
+        Assert.That(problem["path"]!.GetValue<string>(), Does.StartWith("broken.json"));
+    }
+
+    private static IEnumerable<TestCaseData> RenderOutcomes()
+    {
+        yield return new TestCaseData("success", null, null).SetArgDisplayNames("success");
+        yield return new TestCaseData("theme error", "snippets/head.liquid", "{% if %}").SetArgDisplayNames("theme error");
+        yield return new TestCaseData("unreadable data", "data.json", """{"inventory": [1,}""").SetArgDisplayNames("unreadable data");
+    }
+
+    [TestCaseSource(nameof(RenderOutcomes))]
+    public async Task Render_layout_results_match_the_advertised_output_schema(string outcome, string? file, string? content)
+    {
+        if (file is not null)
+        {
+            File.WriteAllText(Path.Combine(theme, file), content);
+        }
+
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var schema = await OutputSchemaOfAsync(server, "render_layout");
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
+
+        Assert.That(schema["required"]!.AsArray().Select(r => r!.GetValue<string>()), Does.Contain("html"), "the schema the bug broke against");
+        Assert.That(result["html"] is null, Is.EqualTo(outcome != "success"), "a failed render has no HTML");
+        Assert.That(OutputSchema.Violations(schema, result), Is.Empty, outcome);
+    }
+
+    [Test]
+    public async Task Every_tool_result_matches_its_advertised_output_schema()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var calls = new (string Tool, JsonObject Arguments)[]
+        {
+            ("validate_theme", []),
+            ("render_layout", new JsonObject { ["layout"] = "vehicle", ["key"] = "2024-example-suv" }),
+            ("explain_problem", new JsonObject { ["code"] = "template.unsafe_url" }),
+            ("scaffold_component", new JsonObject { ["name"] = "promo" }),
+        };
+
+        foreach (var (tool, arguments) in calls)
+        {
+            var schema = await OutputSchemaOfAsync(server, tool);
+            var result = Structured(await server.CallToolAsync(tool, arguments));
+            Assert.That(OutputSchema.Violations(schema, result), Is.Empty, tool);
+        }
+    }
+
+    [Test]
+    public void The_schema_check_reports_a_missing_required_property()
+    {
+        // Guards the tests above: the exact failure clients reported.
+        var schema = JsonNode.Parse("""{ "type": "object", "properties": { "html": { "type": ["string", "null"] } }, "required": ["html"] }""")!;
+
+        Assert.That(OutputSchema.Violations(schema, new JsonObject()), Is.EqualTo(new[] { "$: missing required property \"html\"" }));
+        Assert.That(OutputSchema.Violations(schema, new JsonObject { ["html"] = null }), Is.Empty);
+        Assert.That(OutputSchema.Violations(schema, new JsonObject { ["html"] = 1 }), Has.One.Contains("expected string or null"));
+    }
+
+    private static void AssertHtmlIsExplicitlyNull(JsonObject result)
+    {
+        Assert.That(result.ContainsKey("html"), Is.True, "\"html\" must be present, as null, not left out");
+        Assert.That(result["html"], Is.Null, "a failed render has no HTML");
+    }
+
+    private static async Task<JsonObject> OutputSchemaOfAsync(McpServerProcess server, string tool)
+    {
+        var tools = (await server.RequestAsync("tools/list"))["tools"]!.AsArray();
+        return tools.Single(t => t!["name"]!.GetValue<string>() == tool)!["outputSchema"]!.AsObject();
     }
 
     [Test]

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using ModelContextProtocol;
 using Opervia.ThemeKit.Format;
 using Opervia.ThemeKit.Rendering;
@@ -16,8 +17,13 @@ internal sealed record ToolProblem(string Path, string Code, string Severity, st
 
 internal sealed record ValidateThemeResult(bool Valid, int Errors, int Warnings, IReadOnlyList<ToolProblem> Problems);
 
-/// <param name="Html">The page, or null when a problem stopped the render.</param>
-internal sealed record RenderLayoutResult(string? Html, IReadOnlyList<ToolProblem> Problems);
+/// <param name="Html">
+/// The page, or null when a problem stopped the render. Always written, also when null: the tool's output schema
+/// requires it, and the SDK's options leave null properties out, which made clients reject failed renders.
+/// </param>
+internal sealed record RenderLayoutResult(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.Never)] string? Html,
+    IReadOnlyList<ToolProblem> Problems);
 
 internal sealed record ExplainProblemResult(string Code, string Category, string Severity, string RaisedWhen, string Path);
 
