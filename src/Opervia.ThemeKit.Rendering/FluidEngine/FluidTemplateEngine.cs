@@ -114,8 +114,10 @@ internal sealed partial class FluidTemplateEngine : ITemplateEngine
                 var m => Fail(ProblemCodes.RenderError, m),
             };
         }
-        catch (FluidException ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            // Everything else: Fluid's LiquidException (comparing a string with a number, dividing by zero), FluidException,
+            // and anything a tag or filter throws. No engine exception leaves this boundary (AGENTS.md §7).
             return Fail(ProblemCodes.RenderError, ex.Message);
         }
 

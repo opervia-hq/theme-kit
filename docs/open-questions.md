@@ -64,3 +64,8 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 36. **Theme files are read through links.** The MCP server refuses links in the paths it is given, and the dev server refuses linked assets, but `ThemeLoader` follows a symbolic link or junction at `layouts/x.liquid`, in `components/` or `snippets/`, wherever it points. Template text can then reach a client, e.g. in a parse error. Should loading refuse links in a theme altogether (a new code, e.g. `theme.linked_file`)?
 37. **One server per theme folder.** `opervia-theme-mcp` serves the folder it was started with, and a client needs one entry per theme. A server for a workspace of themes would need each tool to take a theme path, checked against an allowed root.
 38. **`render_layout` returns the whole page** in the result, up to the 5,000,000-character output limit. A large page uses much of a model's context; a size cap or a summary option may be needed.
+
+## Format v1 completion (decision 0003)
+
+39. **A conformance case can't expect a failed render.** Every case must produce `expected.html`, so "comparing text with a number is `render.error`, not a crash" is tested per front door (engine, CLI, dev server, MCP) but isn't part of the conformance contract. A case without `expected.html` whose `request.json` lists the render problem would add it; that changes the case format, so it waits.
+40. **A Liquid error fails the whole page**, e.g. `{% if record.price > 0 %}` with one record whose price is text. Shopify's Liquid writes an inline "Liquid error" and carries on. Failing is stricter and keeps bad data visible in development, but one malformed record takes the page down. The message also has no line number, because Fluid's error doesn't carry one.

@@ -169,6 +169,60 @@ public class TemplateEngineTests
         Assert.That(result.Problems[0].Message, Does.Contain("no component \"nope\""));
     }
 
+    // Errors the template language raises while rendering are problems, never exceptions (AGENTS.md §7).
+
+    [TestCase("{% if v.price > 0 %}y{% endif %}", "comparison of String with Integer failed", TestName = "Liquid_errors_are_render_errors(string compared with number)")]
+    [TestCase("{{ v.count | divided_by: 0 }}", "divided by 0", TestName = "Liquid_errors_are_render_errors(division by zero)")]
+    [TestCase("{{ v.count | modulo: 0 }}", "divided by 0", TestName = "Liquid_errors_are_render_errors(modulo zero)")]
+    public async Task Liquid_errors_are_render_errors(string template, string message)
+    {
+        var model = new JsonObject { ["v"] = new JsonObject { ["price"] = "15990", ["count"] = 3 } };
+
+        var result = await new EngineHarness().RenderAsync(template, model);
+
+        Assert.That(result.Html, Is.Null);
+        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.RenderError) }));
+        Assert.That(result.Problems[0].Message, Does.Contain(message));
+    }
+
+    [Test]
+    public async Task A_liquid_error_inside_a_section_or_snippet_is_reported_at_the_rendered_template()
+    {
+        var model = new JsonObject { ["v"] = new JsonObject { ["price"] = "15990" } };
+        var engine = new EngineHarness()
+            .WithSection("hero", "{% if 1 > 'a' %}{% endif %}")
+            .WithPartial("card", "{% if v.price > 0 %}{% endif %}");
+
+        foreach (var template in new[] { "{% section 'hero' %}", "{% render 'card', v: v %}" })
+        {
+            var result = await engine.RenderAsync(template, model);
+            Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.RenderError) }), template);
+        }
+    }
+
+    [Test]
+    public async Task Any_other_exception_during_a_render_is_a_render_error()
+    {
+        var engine = new EngineHarness();
+        var template = engine.Compile("a{% section 'hero' %}b");
+        var request = new TemplateRenderRequest(template, new JsonObject(), engine.Partials, _ => throw new InvalidCastException("boom"), "");
+
+        var result = await engine.Engine.RenderAsync(request);
+
+        Assert.That(result.Html, Is.Null);
+        Assert.That(result.Problems.Select(p => (p.Path, p.Code, p.Message)), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.RenderError, "boom") }));
+    }
+
+    [Test]
+    public void Cancelling_a_render_that_fails_otherwise_still_throws_cancellation()
+    {
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        var model = new JsonObject { ["v"] = new JsonObject { ["price"] = "15990" } };
+
+        Assert.That(() => new EngineHarness().RenderAsync("{% if v.price > 0 %}{% endif %}", model, cancelled.Token), Throws.InstanceOf<OperationCanceledException>());
+    }
+
     [Test]
     public void A_template_from_another_engine_instance_is_accepted_but_a_foreign_one_is_not()
     {

@@ -429,7 +429,7 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 | `render.max_output_exceeded` | The output passed 5,000,000 characters. | the layout |
 | `render.timeout` | The render took longer than 2 seconds. | the layout |
 | `render.max_collection_exceeded` | A list passed 10,000 items, e.g. `(1..20000)`. | the layout |
-| `render.error` | Anything else: `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |
+| `render.error` | Anything else: an error Liquid raises while rendering, such as comparing text with a number (`{% if record.price > 0 %}` when the data has `"price": "15990"`) or dividing by zero, `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |
 
 ## Conformance
 
