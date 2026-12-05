@@ -223,6 +223,25 @@ public class McpServerTests
         Assert.That(problem["path"]!.GetValue<string>(), Does.StartWith("broken.json"));
     }
 
+    [Test]
+    public async Task Render_layout_reports_a_liquid_error_as_a_problem_with_no_html()
+    {
+        File.WriteAllText(Path.Combine(theme, "data.json"), """{ "inventory": [ { "slug": "x", "year": 2025, "make": "Example", "model": "Wagon", "price": "15990", "mileage": 2 } ] }""");
+        File.WriteAllText(Path.Combine(theme, "snippets", "vehicle-card.liquid"), "{% if record.price > 0 %}{{ record.model }}{% endif %}");
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var schema = await OutputSchemaOfAsync(server, "render_layout");
+
+        // Structured() also asserts this is a result, not a tool error.
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
+
+        AssertHtmlIsExplicitlyNull(result);
+        var problem = result["problems"]!.AsArray().Single()!;
+        Assert.That(problem["path"]!.GetValue<string>(), Is.EqualTo("layouts/home.liquid"));
+        Assert.That(problem["code"]!.GetValue<string>(), Is.EqualTo("render.error"));
+        Assert.That(problem["message"]!.GetValue<string>(), Is.EqualTo("comparison of String with Integer failed"));
+        Assert.That(OutputSchema.Violations(schema, result), Is.Empty);
+    }
+
     private static IEnumerable<TestCaseData> RenderOutcomes()
     {
         yield return new TestCaseData("success", null, null).SetArgDisplayNames("success");

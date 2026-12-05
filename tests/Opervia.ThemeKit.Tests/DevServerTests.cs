@@ -169,6 +169,23 @@ public class DevServerTests
     }
 
     [Test]
+    public async Task A_liquid_error_shows_a_problem_page_and_the_server_keeps_running()
+    {
+        await using var server = await DevServerProcess.StartAsync(theme);
+        Edit("data.json", """{ "inventory": [ { "slug": "x", "year": 2025, "make": "Example", "model": "Wagon", "price": "15990", "mileage": 2 } ] }""");
+        Edit("snippets/vehicle-card.liquid", "{% if record.price > 0 %}<p>{{ record.model }}</p>{% endif %}");
+
+        var broken = await server.GetAsync("/");
+        Edit("snippets/vehicle-card.liquid", "<p>{{ record.model }}</p>");
+        var fixedPage = await server.GetAsync("/");
+
+        Assert.That(broken.Status, Is.EqualTo(HttpStatusCode.InternalServerError));
+        Assert.That(broken.Body, Does.Contain("<code>layouts/home.liquid</code>").And.Contain($"<code>{ProblemCodes.RenderError}</code>").And.Contain("comparison of String with Integer failed"));
+        Assert.That(fixedPage.Status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(fixedPage.Body, Does.Contain("<p>Wagon</p>"));
+    }
+
+    [Test]
     public async Task Problem_page_encodes_every_value()
     {
         await using var server = await DevServerProcess.StartAsync(theme);

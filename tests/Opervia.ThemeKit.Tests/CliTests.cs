@@ -205,4 +205,21 @@ public class CliTests
         Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
         Assert.That(run.StderrLines, Is.EqualTo(new[] { "layouts/t.liquid: render.max_steps_exceeded: The render exceeded the limit of 100000 steps." }));
     }
+
+    [Test]
+    public async Task Render_comparing_a_text_price_with_a_number_is_a_render_error_not_a_crash()
+    {
+        using var harness = new RenderHarness().With("layouts/home.liquid", """
+            ---
+            { "data": { "source": "inventory", "mode": "list" } }
+            ---
+            {% for v in records %}{% if v.price > 0 %}{{ v.model }}{% endif %}{% endfor %}
+            """);
+        var data = Write(harness.Theme, "data.json", """{ "inventory": [ { "slug": "a", "model": "Alpha", "price": "15990" } ] }""");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "home", "--data", data);
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
+        Assert.That(run.StderrLines, Is.EqualTo(new[] { "layouts/home.liquid: render.error: comparison of String with Integer failed" }));
+    }
 }
