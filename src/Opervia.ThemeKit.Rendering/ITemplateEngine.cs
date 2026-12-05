@@ -79,7 +79,13 @@ public enum OutputPlacement
 /// <param name="Variable">The path the output reads, e.g. <c>fields.cta_link</c>, or null when it isn't a plain variable.</param>
 /// <param name="Filters">The filters applied, first to last, e.g. <c>["downcase", "safe_url"]</c>.</param>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
-public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line);
+/// <param name="AssignFilters">
+/// For a plain variable with no filters of its own (<c>{{ link }}</c>) that only <c>{% assign %}</c> sets in this
+/// template, and that is assigned before this output on every path to it: the last filter of each assign to it,
+/// distinct, <c>""</c> for an assign without filters. Null otherwise, including when the variable is also set by
+/// <c>capture</c>, a loop or a counter, or when the template uses <c>{% include %}</c>, which shares variables.
+/// </param>
+public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line, IReadOnlyList<string>? AssignFilters = null);
 
 /// <summary>A named reference in a template.</summary>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>

@@ -26,7 +26,7 @@ internal static class FluidFilters
         filters.AddFilter("raw", Raw);
         filters.AddFilter("money", Money);
         filters.AddFilter("number", Number);
-        filters.AddFilter("asset_url", AssetUrl);
+        filters.AddFilter(ThemeRenderer.AssetUrlFilter, AssetUrl);
         filters.AddFilter(ThemeRenderer.SafeUrlFilter, SafeUrl);
     }
 
