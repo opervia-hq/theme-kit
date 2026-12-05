@@ -27,6 +27,7 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     private readonly List<TemplateReference> snippets = [];
     private readonly SortedSet<string> variables = new(StringComparer.Ordinal);
     private readonly List<PlacedOutput> placedOutputs = [];
+    private readonly IReadOnlyDictionary<OutputStatement, IReadOnlyList<string>> assignments;
 
     /// <summary>The template's literal text so far (in source order), with outputs marked.</summary>
     private readonly StringBuilder recent = new();
@@ -35,6 +36,7 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     private FluidTemplateAnalyzer(FluidCompiledTemplate template)
     {
         this.template = template;
+        assignments = FluidAssignments.Find(template.Parsed);
     }
 
     public static TemplateAnalysis Analyze(FluidCompiledTemplate template)
@@ -93,7 +95,7 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
             }
 
             var variable = input is MemberExpression member && StaticPath(member) is { Count: > 0 } path ? string.Join('.', path) : null;
-            placedOutputs.Add(new PlacedOutput(placement.Placement, placement.Attribute, variable, filters, LineOf(statement)));
+            placedOutputs.Add(new PlacedOutput(placement.Placement, placement.Attribute, variable, filters, LineOf(statement), assignments.GetValueOrDefault(statement)));
         }
 
         recent.Append(OutputMark);

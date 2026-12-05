@@ -17,6 +17,12 @@ public sealed class ThemeRenderer
     /// <summary>The filter that makes a URL safe (<see cref="UrlRules"/>); every engine must provide it.</summary>
     public const string SafeUrlFilter = "safe_url";
 
+    /// <summary>The filter that turns an asset path into <c>/assets/…</c>; every engine must provide it.</summary>
+    public const string AssetUrlFilter = "asset_url";
+
+    /// <summary>Filters whose output can't choose a URL's scheme, so it may start an <c>href</c> or <c>src</c> value.</summary>
+    private static readonly HashSet<string> UrlSafeFilters = new(StringComparer.Ordinal) { SafeUrlFilter, AssetUrlFilter };
+
     private readonly Theme theme;
     private readonly ITemplateEngine engine;
     private readonly IReadOnlyDictionary<string, ICompiledTemplate> layouts;
@@ -80,7 +86,7 @@ public sealed class ThemeRenderer
 
             foreach (var output in analysis.PlacedOutputs)
             {
-                if (output.Placement == OutputPlacement.UrlAttributeStart && output.Filters is not [.., SafeUrlFilter])
+                if (output.Placement == OutputPlacement.UrlAttributeStart && !IsUrlSafe(output))
                 {
                     problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateUnsafeUrl, $"{output.Attribute}=\"{{{{ {output.Variable ?? "…"} }}}}\" lets data choose the URL's scheme, e.g. javascript:. End the output with | safe_url.", ProblemSeverity.Warning));
                 }
@@ -97,6 +103,11 @@ public sealed class ThemeRenderer
             : new RendererCompileResult(new ThemeRenderer(theme, engine, compiled), problems);
 
         static string At(ICompiledTemplate template, int? line) => line is { } l ? $"{template.Path}:{l}" : template.Path;
+
+        // The output's own last filter decides; with no filters, a variable every assign of which ended with a safe filter.
+        static bool IsUrlSafe(PlacedOutput output) => output.Filters is [.., var last]
+            ? UrlSafeFilters.Contains(last)
+            : output.AssignFilters is { Count: > 0 } assigned && assigned.All(UrlSafeFilters.Contains);
 
         void Add(Dictionary<string, ICompiledTemplate> into, string name, TemplateSource source)
         {

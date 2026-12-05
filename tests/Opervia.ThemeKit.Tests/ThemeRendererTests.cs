@@ -91,6 +91,47 @@ public class ThemeRendererTests
         Assert.That(Codes(harness.CompileProblems()), Is.EqualTo(new[] { ("snippets/card.liquid:1", ProblemCodes.TemplateUnsafeUrl) }));
     }
 
+    [TestCase("<img src=\"{{ record.photo | asset_url }}\">", TestName = "Template_unsafe_url_is_silent_for_url_safe_filters(asset_url last)")]
+    [TestCase("{% assign link = record.link | safe_url %}<a href=\"{{ link }}\">", TestName = "Template_unsafe_url_is_silent_for_url_safe_filters(assigned with safe_url)")]
+    [TestCase("{% assign photo = record.photo | asset_url %}<img src=\"{{ photo }}\">", TestName = "Template_unsafe_url_is_silent_for_url_safe_filters(assigned with asset_url)")]
+    [TestCase("{% if record.photo %}{% assign u = record.photo | asset_url %}{% else %}{% assign u = record.link | safe_url %}{% endif %}{% assign u = u | safe_url %}<a href=\"{{ u }}\">", TestName = "Template_unsafe_url_is_silent_for_url_safe_filters(every assign safe)")]
+    [TestCase("{% for r in records %}{% assign link = r.link | safe_url %}<a href=\"{{ link }}\">{% endfor %}", TestName = "Template_unsafe_url_is_silent_for_url_safe_filters(assigned in the loop body)")]
+    public void Template_unsafe_url_is_silent_for_url_safe_filters(string template)
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", template);
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
+    [TestCase("{% assign link = record.link | strip %}<a href=\"{{ link }}\">", TestName = "Template_unsafe_url_warns_for_assigned_variables(assign without a safe filter)")]
+    [TestCase("{% assign link = record.link %}<a href=\"{{ link }}\">", TestName = "Template_unsafe_url_warns_for_assigned_variables(assign without filters)")]
+    [TestCase("{% assign link = record.link | safe_url %}{% assign link = record.other %}<a href=\"{{ link }}\">", TestName = "Template_unsafe_url_warns_for_assigned_variables(one assign not safe)")]
+    [TestCase("{% for r in records %}<a href=\"{{ link }}\">{% assign link = r.link %}{% endfor %}", TestName = "Template_unsafe_url_warns_for_assigned_variables(set unsafely later in the loop)")]
+    [TestCase("{% if record %}{% assign link = record.link | safe_url %}{% endif %}<a href=\"{{ link }}\">", TestName = "Template_unsafe_url_warns_for_assigned_variables(assigned only in a branch)")]
+    [TestCase("{% assign link = record.link | safe_url %}<a href=\"{{ link | strip }}\">", TestName = "Template_unsafe_url_warns_for_assigned_variables(output's own last filter not safe)")]
+    public void Template_unsafe_url_warns_for_assigned_variables(string template)
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", template);
+        Assert.That(Codes(harness.CompileProblems()), Is.EqualTo(new[] { ("snippets/card.liquid:1", ProblemCodes.TemplateUnsafeUrl) }));
+    }
+
+    [TestCase("javascript:alert(1)")]
+    [TestCase("JAVASCRIPT:alert(1)")]
+    [TestCase("data:text/html,<script>alert(1)</script>")]
+    [TestCase("//evil.example.com/x.js")]
+    [TestCase("\\\\evil.example.com\\x.js")]
+    [TestCase(" javascript:alert(1)")]
+    [TestCase("&#106;avascript:alert(1)")]
+    public async Task Asset_url_output_is_always_a_safe_path_under_assets(string hostile)
+    {
+        // Why template.unsafe_url accepts asset_url last: whatever the data, the URL is a path under /assets/.
+        var model = new JsonObject { ["record"] = new JsonObject { ["photo"] = hostile } };
+        var url = System.Net.WebUtility.HtmlDecode(await new EngineHarness().RenderHtmlAsync("{{ record.photo | asset_url }}", model));
+
+        Assert.That(url, Does.StartWith("/assets/").And.Not.StartWith("/assets//"));
+        Assert.That(url, Does.Not.Contain(":").And.Not.Contain("\\"));
+        Assert.That(UrlRules.IsSafe(url), Is.True, url);
+    }
+
     [TestCase("<p style=\"color: {{ record.color }}\">", TestName = "Template_data_in_style_warns(attribute)")]
     [TestCase("<style>.card { color: {{ record.color }}; }</style>", TestName = "Template_data_in_style_warns(element)")]
     [TestCase("<p style=\"color: {{ site.tokens.density }}\">", TestName = "Template_data_in_style_warns(even token values)")]

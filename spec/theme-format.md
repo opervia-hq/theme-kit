@@ -219,6 +219,8 @@ Templates use standard Liquid: `if`, `unless`, `case`, `for`, `assign`, `capture
 | `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered. |
 | `{% include "name" %}` | Standard Liquid: like `render`, with the same names, but shares the caller's variables. |
 
+Arguments to `{% render %}` can't take filters: `{% render "card", link: record.link | safe_url %}` is a `template.parse_error`. Assign first, then pass the variable: `{% assign link = record.link | safe_url %}{% render "card", link: link %}`.
+
 ### Filters
 
 | Filter | Example | Result |
@@ -242,7 +244,20 @@ Encoding stops data from breaking out of an attribute, but not from choosing wha
 - **Safe:** relative URLs (`/inventory`, `page?x=1`, `#top`, `//cdn.example.com/a`) and URLs using `http:`, `https:`, `mailto:` or `tel:`, in any letter case.
 - **Refused:** every other scheme, including `javascript:` and `data:`, and any URL containing a space, tab, newline or other control character (browsers ignore some of those inside a scheme, so `java	script:` would run). Write spaces as `%20`.
 
-A site's `link` field value that is refused is reported as `site.invalid_link`, and the theme's value is used instead. In templates, end every output that starts an `href` or `src` value with `| safe_url`; compiling warns (`template.unsafe_url`) when one doesn't. Outputs after a fixed start, like `href="/vehicle/{{ record.slug }}"`, can't choose the scheme and need nothing.
+A site's `link` field value that is refused is reported as `site.invalid_link`, and the theme's value is used instead. In templates, end every output that starts an `href` or `src` value with `| safe_url`, or with `| asset_url`, whose result is always a path under `/assets/`. Compiling warns (`template.unsafe_url`) when one doesn't. A variable is also accepted when the output has no filters of its own and the variable was set with `{% assign %}` in the same template:
+
+- every `assign` to it in that template ends with `safe_url` or `asset_url`;
+- one of them runs before the output on every path to it (an `assign` inside `{% if %}`, `{% case %}` or a loop body doesn't count after that block);
+- nothing else in the template sets it (`capture`, a `for` or `tablerow` variable, `increment`, `decrement`), and the template doesn't use `{% include %}`, which shares variables.
+
+```liquid
+{% for record in records %}
+  {% assign link = record.link | safe_url %}
+  <a href="{{ link }}">{{ record.model }}</a>
+{% endfor %}
+```
+
+Outputs after a fixed start, like `href="/vehicle/{{ record.slug }}"`, can't choose the scheme and need nothing.
 
 **Brand values, and any other site or data values, reach CSS only through `{% theme_styles %}`**, where each token value is checked against its type before it is written. Writing data straight into CSS, in a `style="…"` attribute or a `<style>` element, can change any style on the page; compiling warns (`template.data_in_style`). Declare a token and use its CSS variable instead: `style="color: var(--color-primary)"`.
 
@@ -395,7 +410,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `layout.unknown_section` | A layout, component or snippet uses `{% section "name" %}` and there is no component `name`. Found when compiling, so tags inside `{% comment %}` and `{% raw %}` are not checked; a section whose name is computed is checked only when it renders. | the template, with line |
 | `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
-| `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`. See [Links and styles](#links-and-styles). | the template, with line |
+| `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url` or `asset_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
 | `template.data_in_style` | **Warning.** An output is inside a `style="…"` attribute or a `<style>` element. Values reach CSS only through tokens and `{% theme_styles %}`. | the template, with line |
 
 ### Site values

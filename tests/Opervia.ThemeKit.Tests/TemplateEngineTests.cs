@@ -114,6 +114,47 @@ public class TemplateEngineTests
         Assert.That((placed.Variable, placed.Line), Is.EqualTo(("fields.link", 11)));
     }
 
+    // AssignFilters: a plain variable that assign sets before the output on every path.
+
+    private static IReadOnlyList<string>? AssignFiltersOf(string template) => Placed(template).Single().AssignFilters;
+
+    [TestCase("{% assign u = x | safe_url %}<a href=\"{{ u }}\">", new[] { "safe_url" }, TestName = "Analyze_gives_the_assign_filters(one assign)")]
+    [TestCase("{% assign u = x | strip | asset_url %}<a href=\"{{ u }}\">", new[] { "asset_url" }, TestName = "Analyze_gives_the_assign_filters(last filter only)")]
+    [TestCase("{% assign u = x | safe_url %}{% assign u = y | asset_url %}<a href=\"{{ u }}\">", new[] { "asset_url", "safe_url" }, TestName = "Analyze_gives_the_assign_filters(every assign)")]
+    [TestCase("{% assign u = x | safe_url %}<a href=\"{{ u }}\">{% assign u = y %}", new[] { "", "safe_url" }, TestName = "Analyze_gives_the_assign_filters(a later assign without filters, e.g. in the next loop pass)")]
+    [TestCase("{% for r in rs %}{% assign u = r.link | safe_url %}<a href=\"{{ u }}\">{% endfor %}", new[] { "safe_url" }, TestName = "Analyze_gives_the_assign_filters(assigned earlier in the same loop body)")]
+    [TestCase("{% if c %}{% assign u = x | safe_url %}<a href=\"{{ u }}\">{% endif %}", new[] { "safe_url" }, TestName = "Analyze_gives_the_assign_filters(assigned earlier in the same branch)")]
+    [TestCase("{% assign u = x | safe_url %}{% if c %}<a href=\"{{ u }}\">{% endif %}", new[] { "safe_url" }, TestName = "Analyze_gives_the_assign_filters(assigned before the branch)")]
+    public void Analyze_gives_the_assign_filters(string template, string[] expected)
+    {
+        Assert.That(AssignFiltersOf(template), Is.EqualTo(expected));
+    }
+
+    [TestCase("<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(never assigned)")]
+    [TestCase("<a href=\"{{ u }}\">{% assign u = x | safe_url %}", TestName = "Analyze_gives_no_assign_filters(assigned only after the output)")]
+    [TestCase("{% if c %}{% assign u = x | safe_url %}{% endif %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(assigned only in a branch before)")]
+    [TestCase("{% if c %}{% assign u = x | safe_url %}{% elsif d %}<a href=\"{{ u }}\">{% endif %}", TestName = "Analyze_gives_no_assign_filters(assigned in another branch, elsif)")]
+    [TestCase("{% if c %}{% assign u = x | safe_url %}{% else %}<a href=\"{{ u }}\">{% endif %}", TestName = "Analyze_gives_no_assign_filters(assigned in another branch, else)")]
+    [TestCase("{% if c %}{% elsif d %}{% assign u = x | safe_url %}{% else %}<a href=\"{{ u }}\">{% endif %}", TestName = "Analyze_gives_no_assign_filters(assigned in an elsif, output in else)")]
+    [TestCase("{% unless c %}{% assign u = x | safe_url %}{% else %}<a href=\"{{ u }}\">{% endunless %}", TestName = "Analyze_gives_no_assign_filters(assigned in another branch, unless)")]
+    [TestCase("{% case c %}{% when 1 %}{% assign u = x | safe_url %}{% when 2 %}<a href=\"{{ u }}\">{% endcase %}", TestName = "Analyze_gives_no_assign_filters(assigned in another when)")]
+    [TestCase("{% for r in rs %}{% assign u = r | safe_url %}{% else %}<a href=\"{{ u }}\">{% endfor %}", TestName = "Analyze_gives_no_assign_filters(assigned in the loop body, output in its else)")]
+    [TestCase("{% for r in rs %}{% assign u = r | safe_url %}{% endfor %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(assigned in a loop that may not run)")]
+    [TestCase("{% capture c %}{% assign u = x | safe_url %}{% endcapture %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(assigned inside capture)")]
+    [TestCase("{% assign u = x | safe_url %}{% capture u %}javascript:{% endcapture %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(also captured)")]
+    [TestCase("{% assign u = x | safe_url %}{% for u in rs %}<a href=\"{{ u }}\">{% endfor %}", TestName = "Analyze_gives_no_assign_filters(also a loop variable)")]
+    [TestCase("{% assign u = x | safe_url %}{% tablerow u in rs %}{% endtablerow %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(also a tablerow variable)")]
+    [TestCase("{% assign u = x | safe_url %}{% increment u %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(also a counter, increment)")]
+    [TestCase("{% assign u = x | safe_url %}{% decrement u %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(also a counter, decrement)")]
+    [TestCase("{% ifchanged %}{% assign u = x | safe_url %}{% endifchanged %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(assigned inside another block)")]
+    [TestCase("{% assign u = x | safe_url %}{% include 'p' %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(include shares variables)")]
+    [TestCase("{% assign u = x | safe_url %}<a href=\"{{ u.path }}\">", TestName = "Analyze_gives_no_assign_filters(a property of the variable)")]
+    [TestCase("{% assign u = x | safe_url %}<a href=\"{{ u | strip }}\">", TestName = "Analyze_gives_no_assign_filters(the output has its own filters)")]
+    public void Analyze_gives_no_assign_filters(string template)
+    {
+        Assert.That(AssignFiltersOf(template), Is.Null);
+    }
+
     [TestCase("<p style=\"color: {{ c }}\">", OutputPlacement.StyleAttribute, TestName = "Analyze_finds_data_in_styles(attribute)")]
     [TestCase("<p STYLE='background: url({{ c }})'>", OutputPlacement.StyleAttribute, TestName = "Analyze_finds_data_in_styles(attribute, single quotes)")]
     [TestCase("<style>\n  .a { color: {{ c }}; }\n</style>", OutputPlacement.StyleElement, TestName = "Analyze_finds_data_in_styles(element)")]
