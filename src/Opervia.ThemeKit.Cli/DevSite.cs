@@ -8,7 +8,7 @@ using Opervia.ThemeKit.Rendering;
 namespace Opervia.ThemeKit.Cli;
 
 /// <summary>One HTTP response from the dev server.</summary>
-/// <param name="Warnings">Theme warnings for a rendered page; they don't stop it, so the server prints them to its console.</param>
+/// <param name="Warnings">Theme and site warnings for a rendered page; they don't stop it, so the server prints them to its console.</param>
 internal sealed record DevResponse(int Status, string ContentType, byte[] Body, IReadOnlyList<Problem>? Warnings = null)
 {
     public const string Html = "text/html; charset=utf-8";
@@ -122,7 +122,8 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
             data = loaded.Data ?? data;
         }
 
-        if (problems.Count > 0)
+        // Site and data warnings (e.g. site.list_too_long) don't block the page; like theme warnings, they go to the console.
+        if (problems.Any(p => p.IsError))
         {
             return ProblemPage(problems);
         }
@@ -131,7 +132,7 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
         {
             var result = await renderer.RenderAsync(layout, resolution.Site with { Url = siteUrl }, data, key);
             return result.Html is { } html
-                ? DevResponse.Page(200, html) with { Warnings = check.Warnings.ToList() }
+                ? DevResponse.Page(200, html) with { Warnings = [.. check.Warnings, .. problems] }
                 : ProblemPage(result.Problems);
         }
         catch (RenderNotFoundException ex)

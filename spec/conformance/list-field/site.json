@@ -1,0 +1,14 @@
+{
+  "sections": {
+    "site-header": {
+      "fields": {
+        "nav": [
+          { "label": "New & used", "link": "/inventory" },
+          { "label": "<b>Offers</b>", "link": "javascript:alert(1)" },
+          { "label": "Service", "link": "https://example.com/service?a=1&b=2" },
+          { "label": "Dropped", "link": "/dropped" }
+        ]
+      }
+    }
+  }
+}

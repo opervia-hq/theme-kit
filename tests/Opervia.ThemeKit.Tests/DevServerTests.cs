@@ -169,6 +169,27 @@ public class DevServerTests
     }
 
     [Test]
+    public async Task Site_warnings_render_the_page_and_are_printed_to_the_console()
+    {
+        await using var server = await DevServerProcess.StartAsync(theme);
+        Edit("components/hero/hero.schema.json", """
+            { "name": "hero", "variants": ["split"],
+              "fields": { "nav": { "type": "list", "maxItems": 2, "item": { "label": { "type": "text" } } } } }
+            """);
+        Edit("components/hero/hero.liquid", "<nav>{% for item in fields.nav %}[{{ item.label }}]{% endfor %}</nav>");
+        Edit("site.json", """
+            { "brand": { "logo": { "url": "/assets/logo.svg", "alt": "Example Motors" } },
+              "sections": { "hero": { "fields": { "nav": [ { "label": "A" }, { "label": "B" }, { "label": "C" } ] } } } }
+            """);
+
+        var (status, body, _) = await server.GetAsync("/");
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(body, Does.Contain("<nav>[A][B]</nav>"));
+        Assert.That(await server.WaitForOutputAsync($"site.json: {ProblemCodes.SiteListTooLong}: warning:"), Is.True, server.Output);
+    }
+
+    [Test]
     public async Task A_render_failure_shows_a_problem_page()
     {
         await using var server = await DevServerProcess.StartAsync(theme);

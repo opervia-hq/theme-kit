@@ -1,0 +1,14 @@
+{
+  "name": "site-footer",
+  "variants": ["default"],
+  "fields": {
+    "links": {
+      "type": "list",
+      "item": {
+        "label": { "type": "text" },
+        "link": { "type": "link" }
+      },
+      "default": [ { "label": "Home", "link": "/" } ]
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "site-header",
+  "variants": ["default"],
+  "fields": {
+    "nav": {
+      "type": "list",
+      "maxItems": 3,
+      "item": {
+        "label": { "type": "text", "maxLength": 24 },
+        "link": { "type": "link" }
+      },
+      "default": [ { "label": "Inventory", "link": "/listing" } ]
+    }
+  }
+}

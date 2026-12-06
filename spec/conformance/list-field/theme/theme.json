@@ -1,0 +1,15 @@
+{
+  "formatVersion": 1,
+  "name": "conformance-list-field",
+  "version": "1.0.0",
+  "defaults": {
+    "site-footer": {
+      "fields": {
+        "links": [
+          { "label": "Privacy", "link": "/privacy" },
+          { "label": "Contact", "link": "mailto:sales@example.com" }
+        ]
+      }
+    }
+  }
+}

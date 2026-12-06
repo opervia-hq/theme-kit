@@ -48,6 +48,9 @@ public static class ProblemCodes
     public const string ComponentDuplicateVariant = "component.duplicate_variant";
     public const string ComponentInvalidFieldType = "component.invalid_field_type";
     public const string ComponentMissingOptions = "component.missing_options";
+    public const string ComponentMissingItem = "component.missing_item";
+    public const string ComponentNestedList = "component.nested_list";
+    public const string ComponentInvalidMaxItems = "component.invalid_max_items";
 
     public const string LayoutInvalidFrontMatter = "layout.invalid_front_matter";
     public const string LayoutUnknownSection = "layout.unknown_section";
@@ -79,4 +82,6 @@ public static class ProblemCodes
     public const string SiteUnknownSection = "site.unknown_section";
     public const string SiteUnknownVariant = "site.unknown_variant";
     public const string SiteInvalidLink = "site.invalid_link";
+    public const string SiteInvalidList = "site.invalid_list";
+    public const string SiteListTooLong = "site.list_too_long";
 }

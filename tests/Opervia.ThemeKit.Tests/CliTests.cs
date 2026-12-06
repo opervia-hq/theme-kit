@@ -182,6 +182,47 @@ public class CliTests
         Assert.That(run.StderrLines[0], Does.StartWith($"{Path.GetFileName(site)}: {ProblemCodes.SiteInvalidTokenValue}: "));
     }
 
+    private const string NavSchema = """
+        { "name": "hero", "variants": ["split"],
+          "fields": { "nav": { "type": "list", "maxItems": 2, "item": { "label": { "type": "text" }, "link": { "type": "link" } },
+                               "default": [ { "label": "Inventory", "link": "/listing" } ] } } }
+        """;
+
+    private const string NavTemplate = """{% for item in fields.nav %}<a href="{{ item.link | safe_url }}">{{ item.label }}</a>{% endfor %}""";
+
+    [Test]
+    public async Task Render_with_a_list_too_long_warns_and_exits_0()
+    {
+        using var harness = new RenderHarness()
+            .With("components/hero/hero.schema.json", NavSchema)
+            .With("components/hero/hero.liquid", NavTemplate)
+            .WithLayout("{% section \"hero\" %}");
+        var site = Write(harness.Theme, "site.json", """{ "sections": { "hero": { "fields": { "nav": [ { "label": "A", "link": "/a" }, { "label": "B" }, { "label": "C" } ] } } } }""");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t", "--site", site);
+
+        Assert.That(run.ExitCode, Is.EqualTo(0), run.Stderr);
+        Assert.That(run.Stdout, Is.EqualTo("""<a href="/a">A</a><a href="">B</a>"""));
+        Assert.That(run.StderrLines, Has.Length.EqualTo(1));
+        Assert.That(run.StderrLines[0], Does.StartWith($"{Path.GetFileName(site)}: {ProblemCodes.SiteListTooLong}: warning: sections.hero.fields.nav: 3 items"));
+    }
+
+    [Test]
+    public async Task Render_with_an_invalid_list_uses_the_theme_list_and_exits_1()
+    {
+        using var harness = new RenderHarness()
+            .With("components/hero/hero.schema.json", NavSchema)
+            .With("components/hero/hero.liquid", NavTemplate)
+            .WithLayout("{% section \"hero\" %}");
+        var site = Write(harness.Theme, "site.json", """{ "sections": { "hero": { "fields": { "nav": "Inventory" } } } }""");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t", "--site", site);
+
+        Assert.That(run.ExitCode, Is.EqualTo(Problems));
+        Assert.That(run.Stdout, Is.EqualTo("""<a href="/listing">Inventory</a>"""));
+        Assert.That(run.StderrLines[0], Does.StartWith($"{Path.GetFileName(site)}: {ProblemCodes.SiteInvalidList}: "));
+    }
+
     [TestCase("--site", """{ "tokens": [ }""", ProblemCodes.SiteInvalidJson, TestName = "Render_with_unreadable_input_exits_1(site)")]
     [TestCase("--data", """{ "inventory": [ }""", ProblemCodes.DataInvalidJson, TestName = "Render_with_unreadable_input_exits_1(data)")]
     [TestCase("--data", """[ 1, 2 ]""", ProblemCodes.DataInvalidJson, TestName = "Render_with_unreadable_input_exits_1(data not an object)")]

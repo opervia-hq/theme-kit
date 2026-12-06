@@ -1,0 +1,11 @@
+<header>
+  <nav data-count="{{ fields.nav.size }}">
+    {% for item in fields.nav %}
+      {% if item.link %}
+        <a href="{{ item.link | safe_url }}" data-index="{{ forloop.index }}">{{ item.label }}</a>
+      {% else %}
+        <span data-index="{{ forloop.index }}">{{ item.label }}</span>
+      {% endif %}
+    {% endfor %}
+  </nav>
+</header>

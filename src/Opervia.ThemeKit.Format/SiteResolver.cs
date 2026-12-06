@@ -118,13 +118,25 @@ public static class SiteResolver
             {
                 foreach (var (fieldName, value) in layer?.Fields ?? new Dictionary<string, JsonNode?>())
                 {
-                    if (layer == siteValues && schema.Fields.TryGetValue(fieldName, out var field) && field.Type == "link" && !IsSafeLink(value))
+                    if (layer != siteValues || !schema.Fields.TryGetValue(fieldName, out var field))
+                    {
+                        fields[fieldName] = value?.DeepClone();
+                    }
+                    else if (field.Type == "link" && !IsSafeLink(value))
                     {
                         Add(problems, sitePath, ProblemCodes.SiteInvalidLink, $"sections.{name}.fields.{fieldName}: links must be relative or use http, https, mailto or tel, found {value?.ToJsonString() ?? "null"}; using the theme's value.");
-                        continue;
                     }
-
-                    fields[fieldName] = value?.DeepClone();
+                    else if (field.Type == "list")
+                    {
+                        if (ResolveList($"sections.{name}.fields.{fieldName}", field, value, sitePath, problems) is { } list)
+                        {
+                            fields[fieldName] = list;
+                        }
+                    }
+                    else
+                    {
+                        fields[fieldName] = value?.DeepClone();
+                    }
                 }
             }
 
@@ -133,6 +145,66 @@ public static class SiteResolver
 
         return sections;
     }
+
+    /// <summary>
+    /// A site's value for a <c>list</c> field: an array of objects, cut to <c>maxItems</c>, with each item's unsafe
+    /// links left out. Null when it isn't an array of objects, so the theme's value is used.
+    /// </summary>
+    private static JsonArray? ResolveList(string where, FieldDefinition field, JsonNode? value, string sitePath, List<Problem> problems)
+    {
+        if (value is not JsonArray items)
+        {
+            Add(problems, sitePath, ProblemCodes.SiteInvalidList, $"{where}: a list must be an array of objects, found {Kind(value)}; using the theme's value.");
+            return null;
+        }
+
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i] is not JsonObject)
+            {
+                Add(problems, sitePath, ProblemCodes.SiteInvalidList, $"{where}[{i}]: a list item must be an object, found {Kind(items[i])}; using the theme's value.");
+                return null;
+            }
+        }
+
+        var count = items.Count;
+        if (field.MaxItems is { } max and >= 1 && count > max)
+        {
+            problems.Add(new Problem(sitePath, ProblemCodes.SiteListTooLong, $"{where}: {count} items, but the theme allows at most {max}; using the first {max}.", ProblemSeverity.Warning));
+            count = max;
+        }
+
+        var list = new JsonArray();
+        for (var i = 0; i < count; i++)
+        {
+            var item = (JsonObject)items[i]!.DeepClone();
+            foreach (var (itemName, itemField) in field.Item ?? new Dictionary<string, FieldDefinition>())
+            {
+                if (itemField.Type == "link" && item.TryGetPropertyValue(itemName, out var link) && !IsSafeLink(link))
+                {
+                    Add(problems, sitePath, ProblemCodes.SiteInvalidLink, $"{where}[{i}].{itemName}: links must be relative or use http, https, mailto or tel, found {link?.ToJsonString() ?? "null"}; leaving it out of the item.");
+                    item.Remove(itemName);
+                }
+            }
+
+            list.Add(item);
+        }
+
+        return list;
+    }
+
+    private static string Kind(JsonNode? value) => value switch
+    {
+        null => "null",
+        JsonObject => "an object",
+        JsonArray => "an array",
+        _ => value.GetValueKind() switch
+        {
+            System.Text.Json.JsonValueKind.String => "a string",
+            System.Text.Json.JsonValueKind.Number => "a number",
+            _ => "a boolean",
+        },
+    };
 
     private static bool IsSafeLink(JsonNode? value) =>
         value is JsonValue text && text.TryGetValue<string>(out var url) && UrlRules.IsSafe(url);

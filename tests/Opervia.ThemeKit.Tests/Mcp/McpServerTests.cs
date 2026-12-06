@@ -443,6 +443,8 @@ public class McpServerTests
 
     [TestCase("template.unsafe_url", "warning", "Layouts and templates")]
     [TestCase("site.invalid_link", "error", "Site values")]
+    [TestCase("site.list_too_long", "warning", "Site values")]
+    [TestCase("component.nested_list", "error", "Components")]
     [TestCase("render.max_collection_exceeded", "error", "Render")]
     public async Task Explain_problem_returns_the_spec_entry(string code, string severity, string category)
     {

@@ -32,11 +32,11 @@ public class FormatSpecTests
     }
 
     [Test]
-    public void Exactly_the_two_template_warnings_are_explained_as_warnings()
+    public void Exactly_the_warning_codes_are_explained_as_warnings()
     {
         var warnings = AllCodes().Where(code => FormatSpec.Explain(code)!.Severity == ProblemSeverity.Warning);
 
-        Assert.That(warnings, Is.EquivalentTo(new[] { ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle }));
+        Assert.That(warnings, Is.EquivalentTo(new[] { ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle, ProblemCodes.SiteListTooLong }));
         Assert.That(FormatSpec.Explain(ProblemCodes.TemplateUnsafeUrl)!.RaisedWhen, Does.StartWith("An output starts"), "the **Warning.** marker is removed");
     }
 
