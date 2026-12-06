@@ -1,0 +1,7 @@
+{
+  "sections": {
+    "promo": { "fields": { "headline": "Site promo" } },
+    "vehicle-card": { "fields": { "badge": "Site badge" } },
+    "featured": { "variant": "wide", "fields": { "badge": "Featured (site)" } }
+  }
+}

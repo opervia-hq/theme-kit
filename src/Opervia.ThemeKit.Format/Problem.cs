@@ -54,6 +54,8 @@ public static class ProblemCodes
 
     public const string LayoutInvalidFrontMatter = "layout.invalid_front_matter";
     public const string LayoutUnknownSection = "layout.unknown_section";
+    public const string LayoutInvalidSectionId = "layout.invalid_section_id";
+    public const string LayoutReservedSectionArgument = "layout.reserved_section_argument";
 
     // Raised by the renderer when it compiles a theme.
     public const string TemplateParseError = "template.parse_error";

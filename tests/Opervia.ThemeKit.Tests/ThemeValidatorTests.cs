@@ -180,10 +180,11 @@ public class ThemeValidatorTests
     // defaults.*
 
     [Test]
-    public void Defaults_unknown_section()
+    public void A_defaults_key_that_is_not_a_component_is_left_to_compiling()
     {
+        // It may be a section id, which only compiling the templates finds: see ThemeRendererTests.Defaults_unknown_section.
         using var theme = ValidTheme().With("theme.json", Manifest(defaults: """ "footer": { "variant": "plain" } """));
-        AssertProblems(theme, ("theme.json", ProblemCodes.DefaultsUnknownSection));
+        AssertProblems(theme);
     }
 
     [Test]

@@ -198,6 +198,22 @@ public class McpServerTests
     }
 
     [Test]
+    public async Task Render_layout_resolves_site_values_keyed_by_a_section_id()
+    {
+        File.WriteAllText(Path.Combine(theme, "layouts", "home.liquid"), "{% section 'hero', id: 'home-top' %}");
+        File.WriteAllText(Path.Combine(theme, "site.json"), """
+            { "brand": { "logo": { "url": "/assets/logo.svg", "alt": "Example Motors" } },
+              "sections": { "home-top": { "fields": { "headline": "Top of home" } } } }
+            """);
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
+
+        Assert.That(result["problems"]!.AsArray(), Is.Empty);
+        Assert.That(result["html"]!.GetValue<string>(), Does.Contain("<h1>Top of home</h1>"));
+    }
+
+    [Test]
     public async Task Render_layout_returns_no_html_when_the_theme_has_errors()
     {
         File.WriteAllText(Path.Combine(theme, "snippets", "head.liquid"), "{% if %}");
@@ -445,6 +461,8 @@ public class McpServerTests
     [TestCase("site.invalid_link", "error", "Site values")]
     [TestCase("site.list_too_long", "warning", "Site values")]
     [TestCase("component.nested_list", "error", "Components")]
+    [TestCase("layout.invalid_section_id", "error", "Layouts and templates")]
+    [TestCase("layout.reserved_section_argument", "error", "Layouts and templates")]
     [TestCase("render.max_collection_exceeded", "error", "Render")]
     public async Task Explain_problem_returns_the_spec_entry(string code, string severity, string category)
     {

@@ -191,7 +191,8 @@ public static class ThemeValidator
         {
             if (!theme.Components.TryGetValue(section, out var component))
             {
-                Add(problems, Manifest, ProblemCodes.DefaultsUnknownSection, $"defaults.{section}: there is no component \"{section}\".");
+                // Not a component name, so it may be a section id; only compiling the templates finds those
+                // (ThemeRenderer.Compile reports defaults.unknown_section for keys that are neither).
                 continue;
             }
 

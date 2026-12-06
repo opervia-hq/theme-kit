@@ -59,7 +59,7 @@ internal static partial class ConformanceRunner
             site = loaded.Site;
         }
 
-        var resolution = SiteResolver.Resolve(check.Theme!, site, SiteFile);
+        var resolution = SiteResolver.Resolve(check.Theme!, site, SiteFile, renderer.SectionIds);
         problems.AddRange(resolution.Problems);
 
         var data = new JsonObject();

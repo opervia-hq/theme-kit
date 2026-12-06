@@ -23,7 +23,7 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     private const char OutputMark = '\u0001';
 
     private readonly FluidCompiledTemplate template;
-    private readonly List<TemplateReference> sections = [];
+    private readonly List<SectionReference> sections = [];
     private readonly List<TemplateReference> snippets = [];
     private readonly SortedSet<string> variables = new(StringComparer.Ordinal);
     private readonly List<PlacedOutput> placedOutputs = [];
@@ -51,12 +51,23 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
 
     protected override Statement VisitParserTagStatement<T>(ParserTagStatement<T> statement)
     {
-        if (statement.TagName == FluidTags.Section && statement.Value is LiteralExpression { Value: StringValue name })
+        if (statement.TagName == FluidTags.Section && statement.Value is SectionTag tag)
         {
-            sections.Add(new TemplateReference(name.ToStringValue(LiteralContext), LineOf(statement)));
+            var id = tag.Arguments.LastOrDefault(a => a.Name == Format.SectionPlacement.IdArgument)?.Value;
+            sections.Add(new SectionReference(Literal(tag.Name), LineOf(statement), tag.Arguments.Select(a => a.Name).ToList(), id is null ? null : Literal(id)));
+
+            // The base visitor doesn't know this tag's value, so visit its expressions for the variables they read.
+            Visit(tag.Name);
+            foreach (var argument in tag.Arguments)
+            {
+                Visit(argument.Value);
+            }
         }
 
         return base.VisitParserTagStatement(statement);
+
+        static string? Literal(Expression expression) =>
+            expression is LiteralExpression { Value: StringValue text } ? text.ToStringValue(LiteralContext) : null;
     }
 
     protected override Statement VisitRenderStatement(RenderStatement statement)

@@ -77,7 +77,9 @@ internal sealed class RenderHarness : IDisposable
 
     public ResolvedSite Site(string siteJson = "{}")
     {
-        var resolution = SiteResolver.Resolve(Load(), SiteLoader.Parse(siteJson).Site!);
+        var theme = Load();
+        var sectionIds = ThemeRenderer.Compile(theme).Renderer?.SectionIds;
+        var resolution = SiteResolver.Resolve(theme, SiteLoader.Parse(siteJson).Site!, sectionIds: sectionIds);
         Assert.That(resolution.Problems, Is.Empty, "the test site should be valid");
         return resolution.Site;
     }

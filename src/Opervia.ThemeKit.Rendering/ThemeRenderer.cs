@@ -39,11 +39,14 @@ public sealed class ThemeRenderer
         layouts = compiled.Layouts;
         components = compiled.Components;
         partials = compiled.Partials;
+        SectionIds = compiled.SectionIds;
     }
 
     /// <summary>
     /// Compiles every layout, component and snippet, then checks what they use. Errors: <c>template.parse_error</c>,
-    /// <c>template.too_large</c> and <c>layout.unknown_section</c>. Warnings: <c>template.unsafe_url</c> and
+    /// <c>template.too_large</c>, <c>layout.unknown_section</c>, <c>layout.invalid_section_id</c>,
+    /// <c>layout.reserved_section_argument</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
+    /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c> and
     /// <c>template.data_in_style</c>. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
     /// </summary>
@@ -81,10 +84,7 @@ public sealed class ThemeRenderer
             var analysis = engine.Analyze(template);
             foreach (var section in analysis.Sections)
             {
-                if (!theme.Components.ContainsKey(section.Name))
-                {
-                    problems.Add(new Problem(At(template, section.Line), ProblemCodes.LayoutUnknownSection, $"{{% section \"{section.Name}\" %}}: there is no component \"{section.Name}\"."));
-                }
+                CheckSection(theme, At(template, section.Line), section, compiled.SectionIds, problems);
             }
 
             foreach (var output in analysis.PlacedOutputs)
@@ -100,6 +100,8 @@ public sealed class ThemeRenderer
                 }
             }
         }
+
+        CheckDefaultsKeys(theme, compiled.SectionIds, problems);
 
         return problems.Any(p => p.IsError)
             ? new RendererCompileResult(null, problems)
@@ -122,6 +124,94 @@ public sealed class ThemeRenderer
             }
         }
     }
+
+    /// <summary>
+    /// <c>layout.unknown_section</c>, <c>layout.reserved_section_argument</c> and <c>layout.invalid_section_id</c> for
+    /// one <c>{% section %}</c> tag; a valid id is added to <paramref name="sectionIds"/>.
+    /// </summary>
+    private static void CheckSection(Theme theme, string at, SectionReference section, Dictionary<string, string> sectionIds, List<Problem> problems)
+    {
+        var tag = $"{{% section \"{section.Name ?? "…"}\" %}}";
+        if (section.Name is { } unknown && !theme.Components.ContainsKey(unknown))
+        {
+            problems.Add(new Problem(at, ProblemCodes.LayoutUnknownSection, $"{tag}: there is no component \"{unknown}\"."));
+        }
+
+        foreach (var argument in section.Arguments.Where(a => a != SectionPlacement.IdArgument && SectionPlacement.ReservedArguments.Contains(a)).Distinct())
+        {
+            problems.Add(new Problem(at, ProblemCodes.LayoutReservedSectionArgument, $"{tag}: \"{argument}\" is a reserved name and can't be passed to a section (reserved: {string.Join(", ", SectionPlacement.ReservedArguments)}). Choose another name."));
+        }
+
+        if (!section.Arguments.Contains(SectionPlacement.IdArgument))
+        {
+            return;
+        }
+
+        string? error = null;
+        if (section.Id is not { } id)
+        {
+            error = "the id must be a quoted string, e.g. id: \"home-latest\".";
+        }
+        else if (section.Name is not { } name)
+        {
+            error = $"a section with id \"{id}\" needs its component name written as a quoted string.";
+        }
+        else if (!SectionPlacement.IsValidId(id))
+        {
+            error = $"id \"{id}\" must be lowercase letters and digits joined by hyphens, e.g. home-latest.";
+        }
+        else if (theme.Components.ContainsKey(id))
+        {
+            error = $"id \"{id}\" is the name of a component; choose another id.";
+        }
+        else if (!theme.Components.ContainsKey(name))
+        {
+            return; // Already reported as layout.unknown_section.
+        }
+        else if (sectionIds.TryGetValue(id, out var other) && other != name)
+        {
+            error = $"id \"{id}\" already places component \"{other}\"; an id places one component.";
+        }
+        else
+        {
+            sectionIds[id] = name;
+        }
+
+        if (error is not null)
+        {
+            problems.Add(new Problem(at, ProblemCodes.LayoutInvalidSectionId, $"{tag}: {error}"));
+        }
+    }
+
+    /// <summary>
+    /// <c>defaults</c> keys that aren't component names must be section ids found in a template. Checked here, not in
+    /// <see cref="ThemeValidator"/>, because only compiling finds the ids. Component keys are checked by the validator.
+    /// </summary>
+    private static void CheckDefaultsKeys(Theme theme, Dictionary<string, string> sectionIds, List<Problem> problems)
+    {
+        foreach (var (key, values) in theme.Manifest.Defaults)
+        {
+            if (theme.Components.ContainsKey(key))
+            {
+                continue;
+            }
+
+            if (!sectionIds.TryGetValue(key, out var component))
+            {
+                problems.Add(new Problem(ThemeLoader.ManifestFileName, ProblemCodes.DefaultsUnknownSection, $"defaults.{key}: there is no component or section id \"{key}\"."));
+            }
+            else if (values.Variant is { } variant && theme.Components[component].Schema is { } schema && !schema.Variants.Contains(variant))
+            {
+                problems.Add(new Problem(ThemeLoader.ManifestFileName, ProblemCodes.DefaultsUnknownVariant, $"defaults.{key}: section id \"{key}\" places component \"{component}\", which has no variant \"{variant}\"."));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every section id the theme's templates use, with the component it places, e.g. <c>home-latest</c> → <c>vehicle-grid</c>.
+    /// Pass it to <see cref="SiteResolver.Resolve"/> so a site's <c>sections</c> and the theme's <c>defaults</c> can use ids.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> SectionIds { get; }
 
     /// <summary>Renders a layout to HTML, or returns the problem that stopped it (path: the layout).</summary>
     /// <param name="data">The data file, e.g. <c>{ "inventory": [ … ] }</c>; untrusted. Needed when the layout declares <c>data</c>.</param>
@@ -149,13 +239,19 @@ public sealed class ThemeRenderer
             return RenderResult.Failure(new Problem(layout.Path, ProblemCodes.RenderError, error));
         }
 
-        var request = new TemplateRenderRequest(template, model, partials, name => Section(name, site), styles, siteUrl);
+        var request = new TemplateRenderRequest(template, model, partials, (name, id) => Section(name, id, site), styles, siteUrl);
         return await engine.RenderAsync(request, cancellationToken);
     }
 
-    private SectionContent? Section(string name, ResolvedSite site)
+    /// <summary>A section's values: those resolved for its id when the site has them, otherwise those for its component.</summary>
+    private SectionContent? Section(string name, string? id, ResolvedSite site)
     {
-        if (!components.TryGetValue(name, out var template) || !site.Sections.TryGetValue(name, out var section))
+        if (!components.TryGetValue(name, out var template))
+        {
+            return null;
+        }
+
+        if (!(id is not null && site.Sections.TryGetValue(id, out var section)) && !site.Sections.TryGetValue(name, out section))
         {
             return null;
         }
@@ -263,5 +359,8 @@ public sealed class ThemeRenderer
 
         /// <summary>What <c>{% render %}</c> may use: snippets by name, components as <c>components/name</c>.</summary>
         public Dictionary<string, ICompiledTemplate> Partials { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Section id → the component it places.</summary>
+        public Dictionary<string, string> SectionIds { get; } = new(StringComparer.Ordinal);
     }
 }

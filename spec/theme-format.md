@@ -49,7 +49,7 @@ Names come from file and folder names: `layouts/home.liquid` is the layout `home
 | `version` | Required, non-blank text, e.g. `0.1.0`. |
 | `tokens` | Optional. Design tokens by name; see below. |
 | `brand` | Optional. Brand slots the site fills in, by name; see below. |
-| `defaults` | Optional. The theme's values for its sections, by component name: `variant` and `fields`, with the same shape as a site's [`sections`](#site-values). They sit between the site's values and the schema's defaults. |
+| `defaults` | Optional. The theme's values for its sections, by component name or [section id](#section-ids-and-arguments): `variant` and `fields`, with the same shape as a site's [`sections`](#site-values). They sit between the site's values and the schema's defaults. |
 | `guardrails` | Optional. `contrast`, e.g. `"AA"`. *Accepted, not checked yet.* |
 
 A **token** is a named design value that becomes a CSS custom property (`color.primary` → `--color-primary`):
@@ -191,14 +191,14 @@ A site supplies its values in `site.json` (strict JSON, like theme files):
 |---|---|
 | `tokens` | Token values by name; each must be valid for the token's type and options. |
 | `brand` | Brand slot values by name, any JSON value, e.g. an image object or a string. Templates read them as `site.brand.<name>`. |
-| `sections` | Per component: `variant` (one of its variants) and `fields` (values by field name). |
+| `sections` | Per component name, or per [section id](#section-ids-and-arguments): `variant` (one of its variants) and `fields` (values by field name). |
 
 Every key is optional. Values are resolved against the theme in this order:
 
 | What | Order |
 |---|---|
-| Section fields, one field at a time | site `sections.<name>.fields` → theme `defaults.<name>.fields` → schema field `default` |
-| Section variant | site `sections.<name>.variant` → theme `defaults.<name>.variant` → the schema's first variant |
+| Section fields, one field at a time | site `sections.<name>.fields` → theme `defaults.<name>.fields` → schema field `default`; a section with an id has more steps (see [Section ids and arguments](#section-ids-and-arguments)) |
+| Section variant | site `sections.<name>.variant` → theme `defaults.<name>.variant` → the schema's first variant; likewise |
 | Tokens | site `tokens` → token `default` |
 
 A site value that breaks a rule is reported (see [Site problems](#site-values-1)) and the next value in the order is used, so a site with problems still renders. Two problems keep the site's list instead: a list longer than `maxItems` is cut to its first `maxItems` items, and an unsafe `link` inside an item is left out of that item.
@@ -215,7 +215,7 @@ A layout renders with these variables:
 | `records` | `list` layouts: the first `pageSize` items of the data's `data.source` list (all items without `pageSize`) |
 | `record` | `record` layouts: the first item of `data.source` whose `data.key` property equals the requested key |
 
-Inside a section, the component's template also has `variant` and `fields`.
+Inside a section, the component's template also has `variant`, `fields` and the tag's [data arguments](#section-ids-and-arguments).
 
 `site.url` comes from the host, because only the host knows where the page will live: `render --url <origin>` (otherwise none), `dev` uses its own address (`http://localhost:5555`), and the MCP tool `render_layout` takes an optional `url`. A hosting product supplies the site's domain. The value must be an `http` or `https` origin: a host name in ASCII (an international name in its `xn--` form) or a bracketed IPv6 address, an optional port, and at most a trailing `/`, which is dropped. Anything else, such as a path, query, fragment or user name, stops the render with `render.error`.
 
@@ -233,12 +233,35 @@ Templates use standard Liquid: `if`, `unless`, `case`, `for`, `assign`, `capture
 
 | Tag | Output |
 |---|---|
-| `{% section "name" %}` | Renders component `name`. Inside it, `variant` and `fields` hold the section's resolved values. Like `{% render %}`, it sees `site`, `records` and `record`, but not variables the layout created with `assign` or `capture`. |
+| `{% section "name" %}` | Renders component `name`. Inside it, `variant` and `fields` hold the section's resolved values. Like `{% render %}`, it sees `site`, `records` and `record`, but not variables the layout created with `assign` or `capture`. Takes an optional `id` and data arguments: see [Section ids and arguments](#section-ids-and-arguments). |
 | `{% theme_styles %}` | `<style>:root{--color-primary:#0055AA;…}</style>`, one custom property per token in `theme.json` order (`color.primary` → `--color-primary`), then `<link rel="stylesheet" href="/assets/theme.css">` on a new line if the theme has `assets/theme.css`. |
 | `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered. |
 | `{% include "name" %}` | Standard Liquid: like `render`, with the same names, but shares the caller's variables. |
 
-Arguments to `{% render %}` can't take filters: `{% render "card", link: record.link | safe_url %}` is a `template.parse_error`. Assign first, then pass the variable: `{% assign link = record.link | safe_url %}{% render "card", link: link %}`.
+Arguments to `{% render %}` and `{% section %}` can't take filters: `{% render "card", link: record.link | safe_url %}` is a `template.parse_error`. Assign first, then pass the variable: `{% assign link = record.link | safe_url %}{% render "card", link: link %}`.
+
+### Section ids and arguments
+
+```liquid
+{% section "vehicle-grid", id: "home-latest" %}
+{% for record in records %}{% section "vehicle-card", vehicle: record, position: forloop.index %}{% endfor %}
+{% section "promo", id: "home-promo", vehicle: records.first %}
+```
+
+After the name come any number of `key: value` arguments, separated by commas.
+
+- **`id`** names one placement of a component, so a site can give it its own values. It must be a quoted string of lowercase letters and digits in parts joined by single hyphens (`home-latest`), must not be any component's name, and places one component: the same id may appear in several layouts (they share their values), but always with the same component. A section with an id must have its component's name written as a quoted string. `id` is not a variable inside the section.
+- **Data arguments** are any other names. Their values are evaluated where the tag is, so loop variables and `assign`ed values can be passed, and inside the section each is a variable with that name (`{{ vehicle.model }}`). They are untrusted data like any other value. These names are reserved, because the section already has them or would hide the layout's own: `id` (the placement id), `fields`, `variant`, `site`, `records` and `record`. Passing one is `layout.reserved_section_argument`.
+
+A site's `sections` and the theme's `defaults` may be keyed by an id as well as by a component name. Each field, and the variant, is resolved for an id in this order, from the first that gives one:
+
+1. site `sections.<id>`
+2. site `sections.<name>`
+3. theme `defaults.<id>`
+4. theme `defaults.<name>`
+5. the schema's `default` (for the variant: the schema's first variant)
+
+A section without an id uses steps 2, 4 and 5. So a site value under the component's name applies to every placement that doesn't override it, and a value under an id applies to that placement only.
 
 ### Filters
 
@@ -379,7 +402,7 @@ Every problem has a **path**, a **code** and a **message**.
 - **Path** is relative to the theme root and uses forward slashes. When the line is known it ends in `:line` (1-based), for example `theme.json:4` or `layouts/home.liquid:6`. Line numbers in front matter count from the top of the layout file.
 - **Code** is stable: tools and scripts may depend on it. Messages may change.
 - **Severity:** every problem is an error unless this page marks its code as a warning. Errors make a theme invalid and stop it from rendering. Warnings point at something risky, are reported the same way, and stop nothing. A theme is valid when it has no errors.
-- Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems and `layout.unknown_section`). `opervia-theme validate` reports the problems from all three.
+- Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems, the other `layout.*` codes, and `defaults` keys that aren't component names, since only the templates say which section ids exist). `opervia-theme validate` reports the problems from all three.
 
 The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `2` (usage error); see [Command line](#command-line).
 
@@ -408,8 +431,8 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 
 | Code | Raised when | Path |
 |---|---|---|
-| `defaults.unknown_section` | `defaults` names a component that does not exist. | `theme.json` |
-| `defaults.unknown_variant` | `defaults.<section>.variant` is not one of that component's variants. | `theme.json` |
+| `defaults.unknown_section` | `defaults` has a key that is neither a component nor a [section id](#section-ids-and-arguments) used in a template. Found when compiling. | `theme.json` |
+| `defaults.unknown_variant` | `defaults.<key>.variant` is not one of the variants of that component, or of the component the section id places. | `theme.json` |
 
 ### Components
 
@@ -432,6 +455,8 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 |---|---|---|
 | `layout.invalid_front_matter` | Front matter has no closing `---`, is not valid JSON, or breaks a [`data` rule](#layout-front-matter). A layout whose front matter cannot be read is left out of the theme. | the layout, with line when known |
 | `layout.unknown_section` | A layout, component or snippet uses `{% section "name" %}` and there is no component `name`. Found when compiling, so tags inside `{% comment %}` and `{% raw %}` are not checked; a section whose name is computed is checked only when it renders. | the template, with line |
+| `layout.invalid_section_id` | A `{% section %}` tag's `id` is not a quoted string, breaks the [naming rule](#section-ids-and-arguments), is a component's name, or is already used with another component; or the tag has an `id` but its component's name is computed. | the template, with line |
+| `layout.reserved_section_argument` | A `{% section %}` tag passes a reserved name as a data argument: `fields`, `variant`, `site`, `records` or `record`. Raised once per name per tag. | the template, with line |
 | `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
 | `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`, `asset_url` or `absolute_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
@@ -447,8 +472,8 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `site.unknown_token` | `tokens` names a token the theme doesn't declare. | the site file |
 | `site.invalid_token_value` | A token value is not valid for the token's type, or not one of its `options` (see [Token values](#token-values)). | the site file |
 | `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
-| `site.unknown_section` | `sections` names a component that does not exist. | the site file |
-| `site.unknown_variant` | `sections.<name>.variant` is not one of that component's variants. | the site file |
+| `site.unknown_section` | `sections` has a key that is neither a component nor a [section id](#section-ids-and-arguments) used in a template. | the site file |
+| `site.unknown_variant` | `sections.<key>.variant` is not one of the variants of that component, or of the component the section id places. | the site file |
 | `site.invalid_link` | A value for a `link` field is not a string, or not a [safe URL](#links-and-styles), e.g. `javascript:…` or `data:…`. Inside a list item, the link is left out of that item and the rest of the list is kept. | the site file |
 | `site.invalid_list` | A value for a `list` field is not an array of objects. | the site file |
 | `site.list_too_long` | **Warning.** A list has more items than the field's `maxItems`. The first `maxItems` items are used. | the site file |
@@ -491,6 +516,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `list` | A `list` layout: `pageSize` caps `records`, `{% render %}` with arguments, `money` and `number`. |
 | `record` | A `record` layout: the record found by `key`, `default`, loops and conditions on record values. |
 | `overrides` | [Site values](#site-values) resolution: a value from each level (site, theme `defaults`, schema default), variants from the site, the theme and the first variant, token overrides, and the `theme.css` link. |
+| `section-ids` | [Section ids and arguments](#section-ids-and-arguments): a site value by component name beating a theme default by id, a theme variant by id, site values by id, and data arguments from a loop and from `records.first`. |
 | `list-field` | `list` fields: a site list cut to `maxItems` (`site.list_too_long`) with an unsafe link left out of one item, `forloop` and `size` on a list, and a list from the theme's `defaults`. |
 | `absolute-url` | A host-supplied `site.url`: `absolute_url` on paths, absolute, scheme-relative, relative and unsafe URLs, after `asset_url`, and `site.url` itself, in a canonical link and Open Graph tags. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |

@@ -61,6 +61,184 @@ public class ThemeRendererTests
         }));
     }
 
+    // Compile: section ids and data arguments
+
+    private const string CtaSchema = """{ "name": "cta", "variants": ["plain", "bold"], "fields": { "label": { "type": "text", "default": "Go" } } }""";
+
+    private static RenderHarness WithCta(RenderHarness harness) => harness
+        .With("components/cta/cta.schema.json", CtaSchema)
+        .With("components/cta/cta.liquid", "<b>{{ fields.label }}</b>");
+
+    [Test]
+    public void Section_ids_are_collected_from_every_template()
+    {
+        using var harness = WithCta(new RenderHarness())
+            .With("layouts/home.liquid", "{% section 'hero', id: 'home-top' %}{% section 'hero', id: 'home-top' %}")
+            .With("snippets/card.liquid", "{% section 'cta', id: 'card-cta', vehicle: record %}{% section 'cta' %}");
+
+        var compiled = ThemeRenderer.Compile(harness.Load());
+
+        Assert.That(compiled.Problems, Is.Empty);
+        Assert.That(compiled.Renderer!.SectionIds, Is.EquivalentTo(new Dictionary<string, string> { ["home-top"] = "hero", ["card-cta"] = "cta" }));
+    }
+
+    [TestCase("{% section 'hero', id: 'Home-Top' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(uppercase)")]
+    [TestCase("{% section 'hero', id: 'home_top' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(underscore)")]
+    [TestCase("{% section 'hero', id: 'home--top' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(double hyphen)")]
+    [TestCase("{% section 'hero', id: '-top' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(leading hyphen)")]
+    [TestCase("{% section 'hero', id: 'top-' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(trailing hyphen)")]
+    [TestCase("{% section 'hero', id: 'home top' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(space)")]
+    [TestCase("{% section 'hero', id: '' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(empty)")]
+    [TestCase("{% section 'hero', id: 'top\n' %}", "lowercase letters and digits", TestName = "Layout_invalid_section_id(trailing newline)")]
+    [TestCase("{% section 'hero', id: 'cta' %}", "is the name of a component", TestName = "Layout_invalid_section_id(a component's name)")]
+    [TestCase("{% section 'hero', id: 'hero' %}", "is the name of a component", TestName = "Layout_invalid_section_id(its own component's name)")]
+    [TestCase("{% section 'hero', id: page_id %}", "quoted string", TestName = "Layout_invalid_section_id(computed id)")]
+    [TestCase("{% section 'hero', id: 5 %}", "quoted string", TestName = "Layout_invalid_section_id(number)")]
+    [TestCase("{% section name, id: 'top' %}", "component name written as a quoted string", TestName = "Layout_invalid_section_id(computed name)")]
+    [TestCase("{% section 'hero', id: 'top' %}{% section 'cta', id: 'top' %}", "already places component \"hero\"", TestName = "Layout_invalid_section_id(two components)")]
+    public void Layout_invalid_section_id(string tags, string message)
+    {
+        using var harness = WithCta(new RenderHarness()).With("layouts/home.liquid", $"<p>\n{tags}");
+
+        var problems = harness.CompileProblems();
+
+        Assert.That(Codes(problems), Is.EqualTo(new[] { ("layouts/home.liquid:2", ProblemCodes.LayoutInvalidSectionId) }));
+        Assert.That(problems[0].Message, Does.Contain(message));
+    }
+
+    [Test]
+    public void An_id_with_an_unknown_component_is_only_an_unknown_section()
+    {
+        using var harness = new RenderHarness().With("layouts/home.liquid", "{% section 'nope', id: 'top' %}");
+
+        var compiled = ThemeRenderer.Compile(harness.Load());
+
+        Assert.That(Codes(compiled.Problems), Is.EqualTo(new[] { ("layouts/home.liquid:1", ProblemCodes.LayoutUnknownSection) }));
+    }
+
+    [TestCase("fields")]
+    [TestCase("variant")]
+    [TestCase("site")]
+    [TestCase("records")]
+    [TestCase("record")]
+    public void Layout_reserved_section_argument(string name)
+    {
+        using var harness = new RenderHarness().With("layouts/home.liquid", $"<p>\n\n{{% section 'hero', {name}: x %}}");
+
+        var problems = harness.CompileProblems();
+
+        Assert.That(Codes(problems), Is.EqualTo(new[] { ("layouts/home.liquid:3", ProblemCodes.LayoutReservedSectionArgument) }));
+        Assert.That(problems[0].Message, Does.Contain($"\"{name}\" is a reserved name"));
+    }
+
+    [Test]
+    public void A_reserved_name_passed_twice_is_reported_once_and_other_problems_too()
+    {
+        using var harness = new RenderHarness().With("layouts/home.liquid", "{% section 'hero', record: a, record: b, id: 'Bad', vehicle: v %}");
+
+        Assert.That(Codes(harness.CompileProblems()), Is.EqualTo(new[]
+        {
+            ("layouts/home.liquid:1", ProblemCodes.LayoutReservedSectionArgument),
+            ("layouts/home.liquid:1", ProblemCodes.LayoutInvalidSectionId),
+        }));
+    }
+
+    [TestCase("vehicle")]
+    [TestCase("records_count")]
+    [TestCase("ids")]
+    [TestCase("Record")]
+    public void Other_argument_names_are_allowed(string name)
+    {
+        using var harness = new RenderHarness().With("layouts/home.liquid", $"{{% section 'hero', {name}: 1 %}}");
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
+    [Test]
+    public void Section_tags_in_comments_are_not_checked()
+    {
+        using var harness = new RenderHarness().With("layouts/home.liquid", "{% comment %}{% section 'hero', id: 'BAD', record: x %}{% endcomment %}");
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
+    [Test]
+    public void Defaults_unknown_section()
+    {
+        using var harness = new RenderHarness().With("theme.json", RenderHarness.Manifest.Replace("\"defaults\": {", "\"defaults\": { \"footer\": { \"variant\": \"plain\" },", StringComparison.Ordinal));
+
+        var problems = harness.CompileProblems();
+
+        Assert.That(Codes(problems), Is.EqualTo(new[] { ("theme.json", ProblemCodes.DefaultsUnknownSection) }));
+        Assert.That(problems[0].Message, Does.Contain("no component or section id \"footer\""));
+    }
+
+    [Test]
+    public void Defaults_may_be_keyed_by_a_section_id()
+    {
+        using var harness = new RenderHarness()
+            .With("theme.json", RenderHarness.Manifest.Replace("\"defaults\": {", "\"defaults\": { \"home-top\": { \"variant\": \"full-bleed\" },", StringComparison.Ordinal))
+            .With("snippets/card.liquid", "{% section 'hero', id: 'home-top' %}");
+
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
+    [Test]
+    public void Defaults_unknown_variant_for_a_section_id()
+    {
+        using var harness = new RenderHarness()
+            .With("theme.json", RenderHarness.Manifest.Replace("\"defaults\": {", "\"defaults\": { \"home-top\": { \"variant\": \"centered\" },", StringComparison.Ordinal))
+            .With("snippets/card.liquid", "{% section 'hero', id: 'home-top' %}");
+
+        var problems = harness.CompileProblems();
+
+        Assert.That(Codes(problems), Is.EqualTo(new[] { ("theme.json", ProblemCodes.DefaultsUnknownVariant) }));
+        Assert.That(problems[0].Message, Does.Contain("\"home-top\" places component \"hero\""));
+    }
+
+    // Render: section ids and data arguments, end to end
+
+    [Test]
+    public async Task A_section_id_gets_its_own_site_values()
+    {
+        using var harness = new RenderHarness().WithLayout("{% section 'hero' %}|{% section 'hero', id: 'home-top' %}|{% section 'hero', id: 'home-bottom' %}");
+
+        var html = await harness.RenderHtmlAsync(siteJson: """
+            { "sections": {
+                "hero": { "fields": { "cta": "All" } },
+                "home-top": { "variant": "full-bleed", "fields": { "headline": "Top" } } } }
+            """);
+
+        Assert.That(html, Is.EqualTo(
+            """<h1 class="split">Theme headline</h1><a>All</a>|<h1 class="full-bleed">Top</h1><a>All</a>|<h1 class="split">Theme headline</h1><a>All</a>"""));
+    }
+
+    [Test]
+    public async Task Data_arguments_reach_the_component()
+    {
+        using var harness = new RenderHarness()
+            .With("components/hero/hero.liquid", "<p>{{ vehicle.model }} {{ vehicle.price | money }} #{{ position }}</p>")
+            .WithLayout("---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{% for r in records %}{% section \"hero\", vehicle: r, position: forloop.index %}{% endfor %}");
+
+        var html = await harness.RenderHtmlAsync(data: RenderHarness.Inventory());
+
+        Assert.That(html, Is.EqualTo("<p>Alpha $32,990 #1</p><p>Beta $19.50 #2</p><p>Gamma $1,000 #3</p>"));
+    }
+
+    [Test]
+    public async Task Data_arguments_are_encoded_like_any_other_value()
+    {
+        using var harness = new RenderHarness()
+            .With("components/hero/hero.liquid", "<p title=\"{{ v.model }}\">{{ v.model }}</p>")
+            .WithLayout("{% section 'hero', v: record %}");
+        var data = JsonNode.Parse("""{ "inventory": [ { "slug": "x", "model": "<script>\"x\"</script>" } ] }""")!.AsObject();
+
+        var html = await harness.Compile().RenderAsync("t", harness.Site(), data);
+        Assert.That(html.Html, Is.EqualTo("<p title=\"\"></p>"), "record is not set in a layout without data");
+
+        harness.WithLayout("---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"record\", \"key\": \"slug\" } }\n---\n{% section 'hero', v: record %}");
+        var rendered = await harness.RenderHtmlAsync(data: data, recordKey: "x");
+        Assert.That(rendered, Is.EqualTo("<p title=\"&lt;script&gt;&quot;x&quot;&lt;/script&gt;\">&lt;script&gt;&quot;x&quot;&lt;/script&gt;</p>"));
+    }
+
     // Compile warnings
 
     [Test]

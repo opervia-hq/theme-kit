@@ -21,7 +21,7 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
    - The warning covers `href` and `src` only, not `action`, `formaction`, `srcset`, `poster`, `xlink:href` or URLs inside `srcdoc`.
    - The check reads the template's literal text, so an attribute built across a `{% capture %}`, or written by a snippet, isn't seen.
 10. **`{% theme_styles %}` links `assets/theme.css`** with a `<link>` tag rather than inlining it, so theme CSS never has to be escaped.
-11. **Sections are isolated like `{% render %}`**: they see `site`, `records`, `record`, `fields` and `variant`, but not the layout's `assign`ed variables.
+11. **Sections are isolated like `{% render %}`**: they see `site`, `records`, `record`, `fields`, `variant` and their data arguments (see 44), but not the layout's `assign`ed variables.
 12. **Component templates are renderable as partials** with `{% render "components/<name>" %}` (no `fields` or `variant`). Snippets use the bare name. Is the direct component render useful, or should only `{% section %}` render components?
 13. **Fluid exposes a few JSON array properties** (`records.Count`, `records.Parent`, `records.Root`). They only reach the JSON model built for that render, never the caller's data file or any .NET object (tests prove this), so they are left alone.
 14. **Non-ASCII text is written as character references** (`é` → `&#xE9;`) because output uses `HtmlEncoder.Default` (AGENTS.md §6.1). It is valid HTML, but larger and harder to read in source.
@@ -77,4 +77,12 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
    - Item values are used as given: an item field's `default` is not filled in, and unknown item properties are kept, as for section fields.
    - A site list replaces the theme's whole list; items are not merged by position.
    - `maxItems` and link checks apply to site values only. A theme's own `default` or `defaults` list longer than `maxItems` is used in full, like other theme-authored values (question 7, question 9).
-   - `site.list_too_long` is the first site problem that is a warning. The dev server serves the page and prints it to the console, as for theme warnings; `render` exits `0` when it is the only problem.
+   - `site.list_too_long` is the first site problem that is a warning.
+44. **Section id and argument details 0003 left open.** Chosen, each the simplest backward-compatible option (an error can be relaxed later; a check added after the freeze would break themes):
+   - An `id` must be a quoted string, and a section with an `id` must name its component as a quoted string. Otherwise the id → component link isn't known when compiling, and a site couldn't be checked against it. Both are `layout.invalid_section_id`.
+   - One id places one component. Using it with two components is `layout.invalid_section_id`: their schemas would have to share values.
+   - `id` is not a variable inside the section. It could be added later without breaking anything, since no theme can pass it as data.
+   - An argument given twice (`a: 1, a: 2`) keeps the last value, as Liquid does for `{% render %}`.
+   - `defaults` keys that aren't component names are checked when compiling, because only templates say which ids exist; `ThemeValidator` alone no longer reports `defaults.unknown_section`. A full validation (load + validate + compile) reports it as before.
+   - Resolution needs the ids, so `SiteResolver.Resolve` takes the renderer's `SectionIds`. A host that builds its own `ResolvedSite` adds an entry per id; when there is none, the renderer uses the component's entry.
+   - A value under the component's name in the site beats a theme default under an id (0003's order). So a site that sets `sections.hero.fields.headline` overrides every placement, including ones the theme styled differently by id. The dev server serves the page and prints it to the console, as for theme warnings; `render` exits `0` when it is the only problem.

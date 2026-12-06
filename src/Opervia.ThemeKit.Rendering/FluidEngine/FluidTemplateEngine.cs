@@ -154,7 +154,7 @@ internal sealed partial class FluidTemplateEngine : ITemplateEngine
     private static FluidParser CreateParser()
     {
 #pragma warning disable FLUID001 // Experimental in Fluid 3.0; used only for analysis line numbers (docs/decisions/0001).
-        var parser = new FluidParser(new FluidParserOptions { TrackStatementLocations = true });
+        var parser = new ThemeFluidParser(new FluidParserOptions { TrackStatementLocations = true });
 #pragma warning restore FLUID001
         FluidTags.Register(parser);
         return parser;

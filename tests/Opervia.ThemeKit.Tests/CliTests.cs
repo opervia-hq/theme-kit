@@ -191,6 +191,18 @@ public class CliTests
     private const string NavTemplate = """{% for item in fields.nav %}<a href="{{ item.link | safe_url }}">{{ item.label }}</a>{% endfor %}""";
 
     [Test]
+    public async Task Render_resolves_site_values_keyed_by_a_section_id()
+    {
+        using var harness = new RenderHarness().WithLayout("{% section 'hero' %}|{% section 'hero', id: 'home-top' %}");
+        var site = Write(harness.Theme, "site.json", """{ "sections": { "home-top": { "fields": { "headline": "Top" } } } }""");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t", "--site", site);
+
+        Assert.That(run.ExitCode, Is.EqualTo(0), run.Stderr);
+        Assert.That(run.Stdout, Is.EqualTo("""<h1 class="split">Theme headline</h1><a>Browse</a>|<h1 class="split">Top</h1><a>Browse</a>"""));
+    }
+
+    [Test]
     public async Task Render_with_a_list_too_long_warns_and_exits_0()
     {
         using var harness = new RenderHarness()

@@ -1,0 +1,7 @@
+{
+  "name": "promo",
+  "variants": ["banner", "strip"],
+  "fields": {
+    "headline": { "type": "text", "default": "Schema promo" }
+  }
+}

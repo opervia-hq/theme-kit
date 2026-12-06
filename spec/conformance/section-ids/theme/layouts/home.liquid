@@ -1,0 +1,17 @@
+---
+{ "data": { "source": "inventory", "mode": "list" } }
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Section ids</title>
+</head>
+<body>
+  {% section "promo" %}
+  {% section "promo", id: "home-promo" %}
+  {% section "vehicle-card", id: "featured", vehicle: records.first, position: 0 %}
+  {% for record in records %}
+    {% section "vehicle-card", vehicle: record, position: forloop.index %}
+  {% endfor %}
+</body>
+</html>
