@@ -19,6 +19,8 @@ internal sealed class EngineHarness(ITemplateEngine engine)
 
     public string Styles { get; set; } = "";
 
+    public string? SiteUrl { get; set; }
+
     public ICompiledTemplate Compile(string text, string path = "layouts/t.liquid", int firstLine = 1)
     {
         var result = Engine.Compile(new TemplateSource(path, text, firstLine));
@@ -43,7 +45,7 @@ internal sealed class EngineHarness(ITemplateEngine engine)
 
     public Task<RenderResult> RenderAsync(ICompiledTemplate template, JsonObject? model = null, CancellationToken cancellationToken = default) =>
         Engine.RenderAsync(
-            new TemplateRenderRequest(template, model ?? new JsonObject(), Partials, name => Sections.GetValueOrDefault(name), Styles),
+            new TemplateRenderRequest(template, model ?? new JsonObject(), Partials, name => Sections.GetValueOrDefault(name), Styles, SiteUrl),
             cancellationToken);
 
     public async Task<string> RenderHtmlAsync(string text, JsonObject? model = null)

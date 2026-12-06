@@ -24,7 +24,7 @@ internal static class ThemeServer
         collection.Add(Tool(
             tools.RenderLayoutAsync,
             "render_layout",
-            "Render one layout to HTML with the site values and data, as `opervia-theme render` does. Returns the HTML and every problem; HTML is null when a problem stopped the render. Site value problems are reported but the page still renders with the theme's values.",
+            "Render one layout to HTML with the site values and data, as `opervia-theme render` does. Returns the HTML and every problem; HTML is null when a problem stopped the render. Site value problems are reported but the page still renders with the theme's values. Pass url to set site.url.",
             readOnly: true));
         collection.Add(Tool(
             (Func<string, ExplainProblemResult>)tools.ExplainProblem,

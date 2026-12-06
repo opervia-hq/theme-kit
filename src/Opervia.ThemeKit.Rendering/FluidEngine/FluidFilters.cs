@@ -28,6 +28,24 @@ internal static class FluidFilters
         filters.AddFilter("number", Number);
         filters.AddFilter(ThemeRenderer.AssetUrlFilter, AssetUrl);
         filters.AddFilter(ThemeRenderer.SafeUrlFilter, SafeUrl);
+        filters.AddFilter(ThemeRenderer.AbsoluteUrlFilter, AbsoluteUrl);
+    }
+
+    /// <summary>
+    /// <c>"/inventory"</c> → <c>https://www.example.com/inventory</c> with the request's site URL; without one, the path
+    /// unchanged. Other safe URLs (absolute, <c>//host/…</c>, relative without <c>/</c>) are unchanged; unsafe ones become <c>""</c>.
+    /// </summary>
+    private static ValueTask<FluidValue> AbsoluteUrl(FluidValue input, FilterArguments arguments, TemplateContext context)
+    {
+        var url = input.ToStringValue(context);
+        if (!Format.UrlRules.IsSafe(url))
+        {
+            return ValueTask.FromResult<FluidValue>(StringValue.Empty);
+        }
+
+        var siteUrl = FluidTemplateEngine.CurrentRequest(context).SiteUrl;
+        var isPath = url.StartsWith('/') && !url.StartsWith("//", StringComparison.Ordinal);
+        return ValueTask.FromResult<FluidValue>(StringValue.Create(isPath && siteUrl is not null ? siteUrl + url : url));
     }
 
     /// <summary>The URL unchanged when <see cref="Format.UrlRules.IsSafe"/> allows it, otherwise <c>""</c>.</summary>

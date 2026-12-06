@@ -46,6 +46,7 @@ internal sealed class ThemeTools(ThemeFolder folder)
         [Description("For a record layout: the value of its data.key property, e.g. a slug. Omit for other layouts.")] string? key = null,
         [Description("Site values file, relative to the theme folder. Default: the theme's site.json if it has one, otherwise theme defaults only.")] string? site = null,
         [Description("Data file, relative to the theme folder. Default: the theme's data.json if it has one, otherwise no data.")] string? data = null,
+        [Description("The site's URL for site.url and the absolute_url filter: an http or https origin, e.g. https://www.example.com. Default: none, so absolute_url leaves paths as they are.")] string? url = null,
         CancellationToken cancellationToken = default)
     {
         // Resolve every path before reading anything, so a refused path never half-runs.
@@ -91,7 +92,7 @@ internal sealed class ThemeTools(ThemeFolder folder)
         RenderResult rendered;
         try
         {
-            rendered = await renderer.RenderAsync(layout, resolution.Site, dataObject, key, cancellationToken);
+            rendered = await renderer.RenderAsync(layout, resolution.Site with { Url = url }, dataObject, key, cancellationToken);
         }
         catch (RenderNotFoundException ex)
         {

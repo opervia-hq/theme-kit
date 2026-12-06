@@ -77,6 +77,18 @@ public class DevServerTests
     }
 
     [Test]
+    public async Task Site_url_is_the_dev_servers_own_origin()
+    {
+        await using var server = await DevServerProcess.StartAsync(theme);
+        Edit("layouts/home.liquid", "[{{ site.url }}][{{ '/vehicle/x' | absolute_url }}]");
+
+        var (status, body, _) = await server.GetAsync("/");
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK));
+        Assert.That(body, Is.EqualTo($"[http://localhost:{server.Port}][http://localhost:{server.Port}/vehicle/x]"));
+    }
+
+    [Test]
     public async Task Post_is_not_allowed()
     {
         await using var server = await DevServerProcess.StartAsync(theme);

@@ -1,0 +1,13 @@
+---
+{ "data": { "source": "inventory", "mode": "record", "key": "slug" } }
+---
+<head>
+  <link rel="canonical" href="{{ '/vehicle/' | append: record.slug | absolute_url }}">
+  <meta property="og:url" content="{{ site.url }}/vehicle/{{ record.slug }}">
+  <meta property="og:image" content="{{ record.photo | asset_url | absolute_url }}">
+</head>
+<ul>
+  {% for link in record.links %}
+  <li><a href="{{ link | absolute_url }}">{{ link }}</a></li>
+  {% endfor %}
+</ul>

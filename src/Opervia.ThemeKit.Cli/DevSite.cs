@@ -25,7 +25,8 @@ internal sealed record DevResponse(int Status, string ContentType, byte[] Body, 
 /// </list>
 /// Any problem (theme, site file, data file or render) is shown as an error page.
 /// </summary>
-internal sealed class DevSite(string themeDirectory, string? siteFile, string? dataFile)
+/// <param name="siteUrl">The preview's own origin, e.g. <c>http://localhost:5555</c>: <c>site.url</c> in templates.</param>
+internal sealed class DevSite(string themeDirectory, string? siteFile, string? dataFile, string siteUrl)
 {
     private const string HomeLayout = "home";
 
@@ -128,7 +129,7 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
 
         try
         {
-            var result = await renderer.RenderAsync(layout, resolution.Site, data, key);
+            var result = await renderer.RenderAsync(layout, resolution.Site with { Url = siteUrl }, data, key);
             return result.Html is { } html
                 ? DevResponse.Page(200, html) with { Warnings = check.Warnings.ToList() }
                 : ProblemPage(result.Problems);

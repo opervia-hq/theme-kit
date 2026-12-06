@@ -272,6 +272,67 @@ public class ThemeRendererTests
         Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo(expected));
     }
 
+    // site.url and absolute_url (supplied by the host, never by site.json)
+
+    private const string Origin = "https://www.example.com";
+
+    private static async Task<RenderResult> RenderWithUrlAsync(string layout, string? url, string siteJson = "{}")
+    {
+        using var harness = new RenderHarness().WithLayout(layout);
+        return await harness.Compile().RenderAsync("t", harness.Site(siteJson) with { Url = url });
+    }
+
+    [TestCase("{{ '/inventory' | absolute_url }}", Origin, "https://www.example.com/inventory", TestName = "Absolute_url(path)")]
+    [TestCase("{{ '/' | absolute_url }}", Origin, "https://www.example.com/", TestName = "Absolute_url(root)")]
+    [TestCase("{{ '/a?b=1#c' | absolute_url }}", Origin, "https://www.example.com/a?b=1#c", TestName = "Absolute_url(query and fragment)")]
+    [TestCase("{{ '/inventory' | absolute_url }}", "https://www.example.com/", "https://www.example.com/inventory", TestName = "Absolute_url(host value with a trailing slash)")]
+    [TestCase("{{ 'https://cdn.example.com/a.png' | absolute_url }}", Origin, "https://cdn.example.com/a.png", TestName = "Absolute_url(absolute URL unchanged)")]
+    [TestCase("{{ '//cdn.example.com/a.png' | absolute_url }}", Origin, "//cdn.example.com/a.png", TestName = "Absolute_url(scheme-relative unchanged)")]
+    [TestCase("{{ 'page?x=1' | absolute_url }}", Origin, "page?x=1", TestName = "Absolute_url(relative without slash unchanged)")]
+    [TestCase("{{ 'mailto:sales@example.com' | absolute_url }}", Origin, "mailto:sales@example.com", TestName = "Absolute_url(mailto unchanged)")]
+    [TestCase("{{ 'javascript:alert(1)' | absolute_url }}", Origin, "", TestName = "Absolute_url(unsafe becomes empty)")]
+    [TestCase("{{ '/my page' | absolute_url }}", Origin, "", TestName = "Absolute_url(path with a space is unsafe)")]
+    [TestCase("{{ '/inventory' | absolute_url }}", null, "/inventory", TestName = "Absolute_url(no site URL: path unchanged)")]
+    [TestCase("{{ 'javascript:alert(1)' | absolute_url }}", null, "", TestName = "Absolute_url(no site URL: unsafe still empty)")]
+    [TestCase("{{ '/a' | asset_url | absolute_url }}", Origin, "https://www.example.com/assets/a", TestName = "Absolute_url(after asset_url)")]
+    [TestCase("[{{ site.url }}]", Origin, "[https://www.example.com]", TestName = "Site_url(in the model)")]
+    [TestCase("[{{ site.url }}]", "https://www.example.com/", "[https://www.example.com]", TestName = "Site_url(without the trailing slash)")]
+    [TestCase("[{{ site.url }}]", null, "[]", TestName = "Site_url(none)")]
+    public async Task Absolute_url(string layout, string? url, string expected)
+    {
+        var result = await RenderWithUrlAsync(layout, url);
+        Assert.That(result.Problems, Is.Empty);
+        Assert.That(System.Net.WebUtility.HtmlDecode(result.Html), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public async Task Site_url_is_never_read_from_site_json()
+    {
+        var result = await RenderWithUrlAsync("[{{ site.url }}][{{ '/a' | absolute_url }}]", url: null, siteJson: """{ "url": "https://evil.example.com" }""");
+        Assert.That(result.Html, Is.EqualTo("[][/a]"));
+    }
+
+    [TestCase("javascript:alert(1)")]
+    [TestCase("https://www.example.com/shop")]
+    [TestCase("www.example.com")]
+    [TestCase("")]
+    public async Task A_host_url_that_is_not_an_origin_is_a_render_error(string url)
+    {
+        var result = await RenderWithUrlAsync("{{ site.url }}", url);
+
+        Assert.That(result.Html, Is.Null);
+        Assert.That(Codes(result.Problems), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.RenderError) }));
+        Assert.That(result.Problems[0].Message, Does.Contain("not an http or https origin"));
+    }
+
+    [TestCase("<a href=\"{{ record.link | absolute_url }}\">", TestName = "Template_unsafe_url_is_silent_for_absolute_url(last)")]
+    [TestCase("{% assign link = record.link | absolute_url %}<a href=\"{{ link }}\">", TestName = "Template_unsafe_url_is_silent_for_absolute_url(assigned)")]
+    public void Template_unsafe_url_is_silent_for_absolute_url(string template)
+    {
+        using var harness = new RenderHarness().With("snippets/card.liquid", template);
+        Assert.That(harness.CompileProblems(), Is.Empty);
+    }
+
     [Test]
     public async Task Two_themes_with_the_same_snippet_name_render_their_own_snippet()
     {

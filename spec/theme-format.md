@@ -195,10 +195,13 @@ A layout renders with these variables:
 |---|---|
 | `site.tokens` | Resolved token values by name, e.g. `site.tokens["color.primary"]` |
 | `site.brand` | The site's brand values |
+| `site.url` | The site's origin, e.g. `https://www.example.com`: scheme, host and optional port, no trailing slash and no path. Supplied by whatever renders the page (see below), never read from `site.json`. Empty when there is none. |
 | `records` | `list` layouts: the first `pageSize` items of the data's `data.source` list (all items without `pageSize`) |
 | `record` | `record` layouts: the first item of `data.source` whose `data.key` property equals the requested key |
 
 Inside a section, the component's template also has `variant` and `fields`.
+
+`site.url` comes from the host, because only the host knows where the page will live: `render --url <origin>` (otherwise none), `dev` uses its own address (`http://localhost:5555`), and the MCP tool `render_layout` takes an optional `url`. A hosting product supplies the site's domain. The value must be an `http` or `https` origin: a host name in ASCII (an international name in its `xn--` form) or a bracketed IPv6 address, an optional port, and at most a trailing `/`, which is dropped. Anything else, such as a path, query, fragment or user name, stops the render with `render.error`.
 
 The **data file** is a JSON object whose properties are lists of records, read with the same strict rules as theme files:
 
@@ -229,6 +232,7 @@ Arguments to `{% render %}` can't take filters: `{% render "card", link: record.
 | `number` | `{{ 12345 \| number }}`, `{{ 1234.5 \| number }}` | `12,345`, `1,234.5` |
 | `asset_url` | `{{ "img/logo.png" \| asset_url }}` | `/assets/img/logo.png` (each path part URL-escaped) |
 | `safe_url` | `{{ fields.cta_link \| safe_url }}` | The URL unchanged when it is [safe](#links-and-styles), otherwise `""`. |
+| `absolute_url` | `{{ "/inventory" \| absolute_url }}` | `https://www.example.com/inventory`: `site.url` before a path that starts with one `/`. Without a `site.url` the path is unchanged. Any other [safe](#links-and-styles) URL (absolute, `//host/…`, relative without a leading `/`) is unchanged; an unsafe URL becomes `""`. For canonical links, Open Graph tags and sitemaps. |
 | `raw` | `{{ value \| raw }}` | Same as `{{ value }}`: still HTML-encoded. |
 
 `money` and `number` also accept numeric strings such as `"32990"`; any other value is returned unchanged.
@@ -244,9 +248,9 @@ Encoding stops data from breaking out of an attribute, but not from choosing wha
 - **Safe:** relative URLs (`/inventory`, `page?x=1`, `#top`, `//cdn.example.com/a`) and URLs using `http:`, `https:`, `mailto:` or `tel:`, in any letter case.
 - **Refused:** every other scheme, including `javascript:` and `data:`, and any URL containing a space, tab, newline or other control character (browsers ignore some of those inside a scheme, so `java	script:` would run). Write spaces as `%20`.
 
-A site's `link` field value that is refused is reported as `site.invalid_link`, and the theme's value is used instead. In templates, end every output that starts an `href` or `src` value with `| safe_url`, or with `| asset_url`, whose result is always a path under `/assets/`. Compiling warns (`template.unsafe_url`) when one doesn't. A variable is also accepted when the output has no filters of its own and the variable was set with `{% assign %}` in the same template:
+A site's `link` field value that is refused is reported as `site.invalid_link`, and the theme's value is used instead. In templates, end every output that starts an `href` or `src` value with `| safe_url`, or with `| asset_url` or `| absolute_url`, whose results are always safe too. Compiling warns (`template.unsafe_url`) when one doesn't. A variable is also accepted when the output has no filters of its own and the variable was set with `{% assign %}` in the same template:
 
-- every `assign` to it in that template ends with `safe_url` or `asset_url`;
+- every `assign` to it in that template ends with one of those three filters;
 - one of them runs before the output on every path to it (an `assign` inside `{% if %}`, `{% case %}` or a loop body doesn't count after that block);
 - nothing else in the template sets it (`capture`, a `for` or `tablerow` variable, `increment`, `decrement`), and the template doesn't use `{% include %}`, which shares variables.
 
@@ -279,7 +283,7 @@ The `opervia-theme` tool works on one theme folder at a time.
 ```text
 opervia-theme init <folder>
 opervia-theme validate <theme>
-opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--out <file>]
+opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--url <origin>] [--out <file>]
 opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 ```
 
@@ -298,6 +302,7 @@ opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 | `--site <file>` | Site values ([Site values](#site-values)). Without it, theme defaults apply. |
 | `--data <file>` | Data, a JSON object of lists, e.g. `{ "inventory": [ … ] }`. Read with the same strict JSON rules as theme files. |
 | `--key <value>` | For a `record` layout: the value of its `data.key` property to show. |
+| `--url <origin>` | The site's origin for `site.url` and `absolute_url`, e.g. `https://www.example.com`. Without it there is none, and `absolute_url` leaves paths as they are. A value that isn't an origin is `render.error` (exit `1`). |
 | `--out <file>` | Write the HTML to this file (UTF-8) instead of standard output. |
 
 Each problem is printed on its own line as `path: code: message`, or `path: code: warning: message` for a warning, for example:
@@ -317,7 +322,7 @@ Warnings never change the exit code: a theme with only warnings is valid, render
 
 ### Dev server
 
-`opervia-theme dev <theme>` listens on `http://localhost:5555/` (or `--port`). Every request reads the theme, site and data from disk again and checks the theme in full, so an edit shows on the next refresh.
+`opervia-theme dev <theme>` listens on `http://localhost:5555/` (or `--port`). Every request reads the theme, site and data from disk again and checks the theme in full, so an edit shows on the next refresh. `site.url` is the server's own origin, e.g. `http://localhost:5555`, so `absolute_url` links work in the preview.
 
 It answers this machine only: a connection that doesn't come from a loopback address gets 403, even if it sends `Host: localhost`. A request for any other host name is rejected.
 
@@ -342,7 +347,7 @@ It answers this machine only: a connection that doesn't come from a loopback add
 | Tool | Arguments | Returns |
 |---|---|---|
 | `validate_theme` | none | `valid`, the number of `errors` and `warnings`, and every problem, as `validate` finds them. |
-| `render_layout` | `layout`; optional `key`, `site`, `data` | The `html` (null when a problem stopped the render) and every problem, as `render` finds them. Without `site` or `data`, the theme folder's own `site.json` and `data.json` are used when they exist, as in `dev`. |
+| `render_layout` | `layout`; optional `key`, `site`, `data`, `url` | The `html` (null when a problem stopped the render) and every problem, as `render` finds them. Without `site` or `data`, the theme folder's own `site.json` and `data.json` are used when they exist, as in `dev`. `url` is `site.url`, as `render --url`; without it there is none. |
 | `explain_problem` | `code` | This page's entry for the code: its category, severity, when it is raised and what its path points at. |
 | `describe_format` | none | This page. |
 | `scaffold_component` | `name`; optional `variants` | Creates `components/<name>/<name>.liquid` and `<name>.schema.json`, with a `headline` and a `link` field, valid with no warnings. Never overwrites. |
@@ -410,7 +415,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `layout.unknown_section` | A layout, component or snippet uses `{% section "name" %}` and there is no component `name`. Found when compiling, so tags inside `{% comment %}` and `{% raw %}` are not checked; a section whose name is computed is checked only when it renders. | the template, with line |
 | `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
-| `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url` or `asset_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
+| `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`, `asset_url` or `absolute_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
 | `template.data_in_style` | **Warning.** An output is inside a `style="…"` attribute or a `<style>` element. Values reach CSS only through tokens and `{% theme_styles %}`. | the template, with line |
 
 ### Site values
@@ -444,7 +449,7 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 | `render.max_output_exceeded` | The output passed 5,000,000 characters. | the layout |
 | `render.timeout` | The render took longer than 2 seconds. | the layout |
 | `render.max_collection_exceeded` | A list passed 10,000 items, e.g. `(1..20000)`. | the layout |
-| `render.error` | Anything else: an error Liquid raises while rendering, such as comparing text with a number (`{% if record.price > 0 %}` when the data has `"price": "15990"`) or dividing by zero, `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, or a token value supplied by the host that isn't valid. | the layout |
+| `render.error` | Anything else: an error Liquid raises while rendering, such as comparing text with a number (`{% if record.price > 0 %}` when the data has `"price": "15990"`) or dividing by zero, `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, a token value supplied by the host that isn't valid, or a site URL that isn't an `http` or `https` origin (`render --url`, `render_layout`'s `url`). | the layout |
 
 ## Conformance
 
@@ -455,7 +460,7 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 | `theme/` | yes | A theme package. It must have no errors; warnings are allowed if `request.json` lists them. |
 | `site.json` | no | Site values. Missing: none, so theme defaults apply. |
 | `data.json` | no | Data. Missing: `{}`. |
-| `request.json` | yes | What to render: `{ "layout": "vehicle", "key": "2023-example-sedan", "problems": ["site.json: site.invalid_link"] }`. `layout` is required; `key` is for `record` layouts; `problems` lists every expected problem, theme warnings included, as `"path: code"` in any order (default: none). No other properties. |
+| `request.json` | yes | What to render: `{ "layout": "vehicle", "key": "2023-example-sedan", "url": "https://www.example.com", "problems": ["site.json: site.invalid_link"] }`. `layout` is required; `key` is for `record` layouts; `url` is the host-supplied `site.url` (default: none); `problems` lists every expected problem, theme warnings included, as `"path: code"` in any order (default: none). No other properties. |
 | `expected.html` | yes | The HTML the render must produce. |
 
 A case passes when the theme compiles, the render succeeds, the problems are exactly those listed, and the HTML equals `expected.html` after normalising both: every run of whitespace becomes one space, whitespace between a `>` and the next `<` is removed, and the ends are trimmed. Everything else must match exactly, including encoding, comments and attribute order.
@@ -465,6 +470,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `list` | A `list` layout: `pageSize` caps `records`, `{% render %}` with arguments, `money` and `number`. |
 | `record` | A `record` layout: the record found by `key`, `default`, loops and conditions on record values. |
 | `overrides` | [Site values](#site-values) resolution: a value from each level (site, theme `defaults`, schema default), variants from the site, the theme and the first variant, token overrides, and the `theme.css` link. |
+| `absolute-url` | A host-supplied `site.url`: `absolute_url` on paths, absolute, scheme-relative, relative and unsafe URLs, after `asset_url`, and `site.url` itself, in a canonical link and Open Graph tags. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
 
 The suite runs with `dotnet test`. To add a case, add a folder; it is picked up automatically.

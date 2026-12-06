@@ -224,6 +224,43 @@ public class McpServerTests
     }
 
     [Test]
+    public async Task Render_layout_url_sets_site_url_and_absolute_url()
+    {
+        File.WriteAllText(Path.Combine(theme, "layouts", "canonical.liquid"), "[{{ site.url }}][{{ '/inventory' | absolute_url }}]");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var withUrl = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "canonical", ["url"] = "https://www.example.com" }));
+        var without = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "canonical" }));
+
+        Assert.That(withUrl["html"]!.GetValue<string>(), Is.EqualTo("[https://www.example.com][https://www.example.com/inventory]"));
+        Assert.That(without["html"]!.GetValue<string>(), Is.EqualTo("[][/inventory]"));
+    }
+
+    [Test]
+    public async Task Render_layout_url_that_is_not_an_origin_is_a_render_problem()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["url"] = "javascript:alert(1)" }));
+
+        AssertHtmlIsExplicitlyNull(result);
+        var problem = result["problems"]!.AsArray().Single()!;
+        Assert.That((problem["path"]!.GetValue<string>(), problem["code"]!.GetValue<string>()), Is.EqualTo(("layouts/home.liquid", "render.error")));
+    }
+
+    [Test]
+    public async Task Render_layout_url_is_an_optional_string_input()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var tools = (await server.RequestAsync("tools/list"))["tools"]!.AsArray();
+        var input = tools.Single(t => t!["name"]!.GetValue<string>() == "render_layout")!["inputSchema"]!;
+
+        Assert.That(input["properties"]!["url"]!["description"]!.GetValue<string>(), Does.Contain("origin"));
+        Assert.That(input["required"]!.AsArray().Select(r => r!.GetValue<string>()), Is.EqualTo(new[] { "layout" }));
+    }
+
+    [Test]
     public async Task Render_layout_reports_a_liquid_error_as_a_problem_with_no_html()
     {
         File.WriteAllText(Path.Combine(theme, "data.json"), """{ "inventory": [ { "slug": "x", "year": 2025, "make": "Example", "model": "Wagon", "price": "15990", "mileage": 2 } ] }""");
