@@ -23,6 +23,9 @@ public sealed class ThemeRenderer
     /// <summary>The filter that puts the site's URL before a path; every engine must provide it.</summary>
     public const string AbsoluteUrlFilter = "absolute_url";
 
+    /// <summary>The filter that renders a value with the Markdown subset; every engine must provide it.</summary>
+    public const string MarkdownFilter = "markdown";
+
     /// <summary>Filters whose output can't choose a URL's scheme, so it may start an <c>href</c> or <c>src</c> value.</summary>
     private static readonly HashSet<string> UrlSafeFilters = new(StringComparer.Ordinal) { SafeUrlFilter, AssetUrlFilter, AbsoluteUrlFilter };
 
@@ -256,13 +259,31 @@ public sealed class ThemeRenderer
             return null;
         }
 
+        var schema = theme.Components.TryGetValue(name, out var component) ? component.Schema?.Fields : null;
+        return new SectionContent(template, section.Variant, CopyFields(section.Fields, schema));
+    }
+
+    /// <summary>
+    /// A fresh copy of resolved field values, with each <c>richtext</c> string, in list items too, replaced by its
+    /// Markdown subset HTML (<see cref="HtmlFragment"/>). Other values, and richtext values that aren't strings, are copied as they are.
+    /// </summary>
+    private static JsonObject CopyFields(IEnumerable<KeyValuePair<string, JsonNode?>> values, IReadOnlyDictionary<string, FieldDefinition>? schema)
+    {
         var fields = new JsonObject();
-        foreach (var (fieldName, value) in section.Fields)
+        foreach (var (fieldName, value) in values)
         {
-            fields[fieldName] = value?.DeepClone();
+            FieldDefinition? definition = null;
+            schema?.TryGetValue(fieldName, out definition);
+            fields[fieldName] = (definition?.Type, value) switch
+            {
+                ("richtext", JsonValue text) when text.TryGetValue<string>(out var markdown) => HtmlFragment.NodeFromMarkdown(markdown),
+                ("list", JsonArray items) when definition!.Item is { } item =>
+                    new JsonArray(items.Select(entry => entry is JsonObject itemValues ? CopyFields(itemValues, item) : entry?.DeepClone()).ToArray()),
+                _ => value?.DeepClone(),
+            };
         }
 
-        return new SectionContent(template, section.Variant, fields);
+        return fields;
     }
 
     /// <summary>The dedicated model (AGENTS.md §6.5): only JSON nodes, copied so renders never share or mutate input.</summary>

@@ -1,0 +1,7 @@
+{
+  "inventory": [
+    { "slug": "a", "model": "Example SUV", "description": "Seats **seven**. <img src=x onerror=alert(1)>" },
+    { "slug": "b", "model": "Example Sedan", "description": "`code` and [data](data:text/html,hi)" },
+    { "slug": "c", "model": "Example Coupe" }
+  ]
+}

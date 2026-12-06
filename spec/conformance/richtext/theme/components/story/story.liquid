@@ -1,0 +1,8 @@
+<section class="story">
+  <div class="body">{{ fields.body }}</div>
+  <div class="note">{{ fields.note }}</div>
+  <dl>
+    {% for item in fields.faq %}<dt>{{ item.question }}</dt><dd>{{ item.answer }}</dd>{% endfor %}
+  </dl>
+  <p class="filtered">{{ fields.note | append: "!" }}</p>
+</section>

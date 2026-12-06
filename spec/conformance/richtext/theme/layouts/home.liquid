@@ -1,0 +1,10 @@
+---
+{ "data": { "source": "inventory", "mode": "list" } }
+---
+{% section "story" %}
+{% for record in records %}
+<article>
+  <h2>{{ record.model }}</h2>
+  {{ record.description | markdown }}
+</article>
+{% endfor %}

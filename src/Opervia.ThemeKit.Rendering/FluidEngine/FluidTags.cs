@@ -57,7 +57,8 @@ internal static class FluidTags
 
         // Set last, so they win even if a reserved name slipped past compiling.
         context.SetValue("variant", StringValue.Create(section.Variant));
-        context.SetValue("fields", FluidValue.Create(section.Fields.DeepClone(), context.Options));
+        // Not copied: a copy would turn HtmlFragment values into plain objects, and templates can't change JSON nodes.
+        context.SetValue("fields", FluidValue.Create(section.Fields, context.Options));
         await FluidTemplateEngine.Unwrap(section.Template).Parsed.RenderAsync(output, encoder, context);
         return Completion.Normal;
     }

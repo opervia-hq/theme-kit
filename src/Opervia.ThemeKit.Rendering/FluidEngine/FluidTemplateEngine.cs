@@ -36,6 +36,7 @@ internal sealed partial class FluidTemplateEngine : ITemplateEngine
             .WithMaxOutputSize(limits.MaxOutputSize)
             .WithMaxCollectionSize(limits.MaxCollectionSize)
             .WithFileProvider(new DelegateTemplateFileProvider(GetPartialAsync))
+            .AddValueConverter(value => FluidHtmlValue.Convert(value)!)
             .ConfigureFilters(FluidFilters.Register)
             .Build();
     }

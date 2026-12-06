@@ -1,0 +1,15 @@
+{
+  "name": "story",
+  "variants": ["default"],
+  "fields": {
+    "body": { "type": "richtext" },
+    "note": { "type": "richtext", "default": "Prices include **delivery** in *most* areas." },
+    "faq": {
+      "type": "list",
+      "item": {
+        "question": { "type": "text" },
+        "answer": { "type": "richtext" }
+      }
+    }
+  }
+}
