@@ -2,7 +2,7 @@
 
 Build website themes in plain HTML and Liquid, preview them locally against your own API, and run them on Opervia at any scale.
 
-> **Status:** pre-release. The format is not stable yet; nothing is published.
+> **Status:** format version 1 is frozen: a theme valid today stays valid and renders the same in every release of version 1. The packages are not published yet.
 
 ## What's here
 

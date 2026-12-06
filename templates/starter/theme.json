@@ -15,7 +15,9 @@
     "tagline": { "type": "text", "maxLength": 80 }
   },
   "defaults": {
-    "hero": { "variant": "split", "fields": { "headline": "Find your next car" } }
+    "hero": { "variant": "split", "fields": { "headline": "Find your next car" } },
+    "site-nav": { "fields": { "links": [ { "label": "Inventory", "url": "/" }, { "label": "Contact", "url": "mailto:sales@example.com" } ] } },
+    "footer-nav": { "variant": "stacked", "fields": { "links": [ { "label": "Home", "url": "/" }, { "label": "Call us", "url": "tel:+15550100" } ] } }
   },
   "guardrails": { "contrast": "AA" }
 }

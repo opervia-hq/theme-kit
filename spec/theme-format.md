@@ -1,6 +1,6 @@
 # Opervia theme format, version 1
 
-> **Status: pre-release.** Version 1 may still change before the first release. Keys marked *accepted, not checked yet* are read and kept but not enforced; [open questions](../docs/open-questions.md) tracks them.
+> **Status: frozen.** Version 1 is complete and stable. A theme that is valid under this page stays valid, and renders the same HTML, in every later release of version 1. A change that would break that needs a new `formatVersion`. Additions that keep every valid theme valid and rendering the same may still come within version 1. Keys marked *accepted, not checked yet* are read and kept but not enforced; a later check on one of them is a warning, never an error. [Open questions](../docs/open-questions.md) tracks them.
 
 This file is the reference for a theme package, the site and data files it renders with, the tags and filters templates can use, the command line, and every problem code. [Conformance](#conformance) is its executable part.
 
@@ -391,7 +391,7 @@ opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 
 | Command | What it does |
 |---|---|
-| `init` | Creates the starter theme in a new or empty folder: a `home` list layout, a `vehicle` record layout, a `hero` component, three snippets, `assets/theme.css` and a logo, plus sample `site.json` and `data.json` to render with. It never writes into a folder that has anything in it (exit `2`). |
+| `init` | Creates the starter theme in a new or empty folder: a `home` list layout, a `vehicle` record layout, a `hero` component with a `richtext` intro, a `site-nav` component with a `list` of links placed twice by section id (`main-nav`, `footer-nav`), three snippets, `assets/theme.css` and a logo, plus sample `site.json` and `data.json` to render with. It never writes into a folder that has anything in it (exit `2`). |
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 | `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
@@ -463,7 +463,7 @@ Every problem has `path`, `code`, `severity` (`error` or `warning`), `message` a
 Every problem has a **path**, a **code** and a **message**.
 
 - **Path** is relative to the theme root and uses forward slashes. When the line is known it ends in `:line` (1-based), for example `theme.json:4` or `layouts/home.liquid:6`. Line numbers in front matter count from the top of the layout file.
-- **Code** is stable: tools and scripts may depend on it. Messages may change.
+- **Code** is stable: tools and scripts may depend on it. A code keeps its meaning and severity in every release of version 1; a code added later for something that was valid is a warning. Messages may change.
 - **Severity:** every problem is an error unless this page marks its code as a warning. Errors make a theme invalid and stop it from rendering. Warnings point at something risky, are reported the same way, and stop nothing. A theme is valid when it has no errors.
 - Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems, the other `layout.*` codes, and `defaults` keys that aren't component names, since only the templates say which section ids exist). `opervia-theme validate` reports the problems from all three.
 

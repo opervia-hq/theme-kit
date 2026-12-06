@@ -20,7 +20,7 @@ public class StarterThemeTests
     private static async Task<RenderResult> RenderStarterAsync(string layout, string? key = null)
     {
         var check = ThemeCheck.Run(Starter);
-        var site = SiteResolver.Resolve(check.Theme!, SiteLoader.Load(Path.Combine(Starter, "site.json")).Site!);
+        var site = SiteResolver.Resolve(check.Theme!, SiteLoader.Load(Path.Combine(Starter, "site.json")).Site!, sectionIds: check.Renderer!.SectionIds);
         Assert.That(site.Problems, Is.Empty, "the sample site.json should be valid for the starter");
         return await check.Renderer!.RenderAsync(layout, site.Site, DataLoader.Load(Path.Combine(Starter, "data.json")).Data!, key);
     }
@@ -51,6 +51,39 @@ public class StarterThemeTests
         var html = (await RenderStarterAsync("vehicle", "2023-example-sedan")).Html;
 
         Assert.That(html, Does.Contain("<h1>2023 Example Sedan</h1>").And.Contain("$24,500").And.Contain("28,900 miles"));
+    }
+
+    // The starter shows the v1 additions (decision 0003): a richtext field, a list field and section ids.
+
+    [Test]
+    public async Task Starter_hero_intro_is_richtext()
+    {
+        var html = (await RenderStarterAsync("home")).Html;
+
+        Assert.That(html, Does.Contain("<div class=\"hero__intro\"><p>Up to <strong>$2,000 off</strong> selected SUVs.</p><p><a href=\"/#offers\">See the offers</a></p></div>"));
+    }
+
+    [Test]
+    public async Task Starter_nav_is_a_list_placed_twice_with_section_ids()
+    {
+        var html = (await RenderStarterAsync("home")).Html!;
+        var navs = Regex.Matches(html, "<nav class=\"site-nav site-nav--(\\w+)\">(.*?)</nav>", RegexOptions.Singleline);
+        string Links(Match nav) => string.Join(" ", Regex.Matches(nav.Groups[2].Value, "<a href=\"([^\"]*)\">([^<]*)</a>").Select(m => $"{m.Groups[2].Value}={m.Groups[1].Value}"));
+
+        Assert.That(navs.Select(n => n.Groups[1].Value), Is.EqualTo(new[] { "bar", "stacked" }));
+        Assert.That(Links(navs[0]), Is.EqualTo("Inventory=/ Offers=/#offers Contact=mailto:sales@example.com"), "site sections.main-nav");
+        Assert.That(Links(navs[1]), Is.EqualTo("Home=/ Call us=tel:&#x2B;15550100"), "theme defaults.footer-nav");
+    }
+
+    [Test]
+    public async Task Starter_nav_without_site_values_uses_the_component_defaults_in_theme_json()
+    {
+        var check = ThemeCheck.Run(Starter);
+        var site = SiteResolver.Resolve(check.Theme!, SiteLoader.Load(Path.Combine(Starter, "site.json")).Site! with { Sections = new Dictionary<string, SectionValues>() }, sectionIds: check.Renderer!.SectionIds);
+        var html = (await check.Renderer!.RenderAsync("vehicle", site.Site, DataLoader.Load(Path.Combine(Starter, "data.json")).Data!, "2023-example-sedan")).Html!;
+
+        Assert.That(html, Does.Contain("<nav class=\"site-nav site-nav--bar\">").And.Contain("<a href=\"mailto:sales@example.com\">Contact</a>"), "defaults.site-nav");
+        Assert.That(html, Does.Contain("<nav class=\"site-nav site-nav--stacked\">"), "defaults.footer-nav");
     }
 
     [Test]

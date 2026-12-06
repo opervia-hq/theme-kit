@@ -1,0 +1,15 @@
+{
+  "name": "site-nav",
+  "variants": ["bar", "stacked"],
+  "fields": {
+    "links": {
+      "type": "list",
+      "maxItems": 6,
+      "item": {
+        "label": { "type": "text", "maxLength": 24 },
+        "url": { "type": "link" }
+      },
+      "default": [ { "label": "Inventory", "url": "/" } ]
+    }
+  }
+}

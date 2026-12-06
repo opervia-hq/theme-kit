@@ -106,3 +106,9 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
    - The same `@font-face` rule needed by two tokens is written once. Two options with the same name: the first one counts.
    - A font file named in an option that no site chooses is still checked, so every option in `theme.json` stays usable.
    - The renderer checks the chosen option's files again when it writes styles (like token values, AGENTS.md §6.6), so a host that compiles a theme without validating it gets `render.error` instead of a broken `@font-face`.
+47. **What the freeze promises** wasn't spelled out in 0003 beyond "a format change after the freeze needs a version bump". Chosen, as the simplest rule that keeps every valid v1 theme working:
+   - Frozen means a theme valid under the v1 spec stays valid and renders the same HTML in every later v1 release. Anything that breaks that needs a new `formatVersion`.
+   - Additions that can't change a valid theme's validity or output (a new filter or tag name, a new optional key, `site.url`-style host values) may still come within v1, like the v1.1 items in 0003's "Not in v1" table.
+   - A check added later to a key marked *accepted, not checked yet* (`guardrails.contrast`, `maxLength`, `alt`, brand slot `type`) is a warning, never an error, so it can't make a valid theme invalid.
+   - Problem codes are part of the contract: an existing code keeps its meaning and severity. A new code for something that was valid is a warning.
+   - Bug fixes where the renderer did not follow this page are not format changes, even when they change output.

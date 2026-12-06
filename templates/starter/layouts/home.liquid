@@ -6,11 +6,13 @@
 {% render "head", title: site.brand.tagline %}
 <body class="density-{{ site.tokens.density }}">
   {% render "header", brand: site.brand %}
+  {% section "site-nav", id: "main-nav" %}
   {% section "hero" %}
   <main class="grid">
     {% for record in records %}
       {% render "vehicle-card", record: record %}
     {% endfor %}
   </main>
+  <footer class="site-footer">{% section "site-nav", id: "footer-nav" %}</footer>
 </body>
 </html>

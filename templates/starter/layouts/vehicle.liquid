@@ -6,6 +6,7 @@
 {% render "head", title: record.model %}
 <body class="density-{{ site.tokens.density }}">
   {% render "header", brand: site.brand %}
+  {% section "site-nav", id: "main-nav" %}
   <main class="vehicle">
     <h1>{{ record.year }} {{ record.make }} {{ record.model }}</h1>
     <p class="price">{{ record.price | money }}</p>
@@ -15,5 +16,6 @@
     </dl>
     <a class="button" href="/">Back to all vehicles</a>
   </main>
+  <footer class="site-footer">{% section "site-nav", id: "footer-nav" %}</footer>
 </body>
 </html>

@@ -135,7 +135,7 @@ public class McpServerTests
         Assert.That(parse["severity"]!.GetValue<string>(), Is.EqualTo("error"));
         var warning = problems.Single(p => p["code"]!.GetValue<string>() == "template.unsafe_url");
         Assert.That(warning["severity"]!.GetValue<string>(), Is.EqualTo("warning"));
-        Assert.That(warning["text"]!.GetValue<string>(), Does.StartWith("components/hero/hero.liquid:10: template.unsafe_url: warning: "));
+        Assert.That(warning["text"]!.GetValue<string>(), Does.StartWith("components/hero/hero.liquid:11: template.unsafe_url: warning: "));
     }
 
     // render_layout
@@ -461,6 +461,11 @@ public class McpServerTests
     [TestCase("site.invalid_link", "error", "Site values")]
     [TestCase("site.list_too_long", "warning", "Site values")]
     [TestCase("component.nested_list", "error", "Components")]
+    [TestCase("component.missing_item", "error", "Components")]
+    [TestCase("component.invalid_max_items", "error", "Components")]
+    [TestCase("site.invalid_list", "error", "Site values")]
+    [TestCase("token.invalid_font_option", "error", "Tokens")]
+    [TestCase("token.missing_font_file", "error", "Tokens")]
     [TestCase("layout.invalid_section_id", "error", "Layouts and templates")]
     [TestCase("layout.reserved_section_argument", "error", "Layouts and templates")]
     [TestCase("render.max_collection_exceeded", "error", "Render")]
@@ -540,7 +545,7 @@ public class McpServerTests
         Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
         Assert.That(Text(result), Does.Contain("not a valid component name"));
         Assert.That(Directory.EnumerateFileSystemEntries(folder.Root).Select(Path.GetFileName), Is.EquivalentTo(new[] { "theme", "outside.json" }), "nothing written next to the theme");
-        Assert.That(Directory.EnumerateDirectories(Path.Combine(theme, "components")).Select(Path.GetFileName), Is.EquivalentTo(new[] { "hero" }));
+        Assert.That(Directory.EnumerateDirectories(Path.Combine(theme, "components")).Select(Path.GetFileName), Is.EquivalentTo(new[] { "hero", "site-nav" }));
     }
 
     [Test]
