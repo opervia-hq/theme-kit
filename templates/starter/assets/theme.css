@@ -14,6 +14,10 @@ a { color: var(--color-primary); }
 .site-header { display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; }
 .tagline { margin: 0; }
 
+.site-nav ul { display: flex; gap: 1.5rem; margin: 0; padding: 0 2rem; list-style: none; }
+.site-nav--stacked ul { flex-direction: column; gap: 0.5rem; }
+.site-footer { padding: 2rem 0; border-top: 1px solid #ddd; }
+
 .hero { display: grid; gap: 2rem; padding: 3rem 2rem; }
 .hero--split { grid-template-columns: 1fr 1fr; align-items: center; }
 .hero--full-bleed { text-align: center; }

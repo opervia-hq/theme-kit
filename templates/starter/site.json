@@ -5,6 +5,12 @@
     "tagline": "Cars for everyone"
   },
   "sections": {
-    "hero": { "variant": "full-bleed", "fields": { "headline": "Spring sale" } }
+    "hero": {
+      "variant": "full-bleed",
+      "fields": { "headline": "Spring sale", "intro": "Up to **$2,000 off** selected SUVs.\n\n[See the offers](/#offers)" }
+    },
+    "main-nav": {
+      "fields": { "links": [ { "label": "Inventory", "url": "/" }, { "label": "Offers", "url": "/#offers" }, { "label": "Contact", "url": "mailto:sales@example.com" } ] }
+    }
   }
 }

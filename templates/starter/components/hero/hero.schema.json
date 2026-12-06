@@ -3,6 +3,7 @@
   "variants": ["split", "full-bleed"],
   "fields": {
     "headline": { "type": "text", "maxLength": 70, "default": "Welcome" },
+    "intro": { "type": "richtext", "default": "**Checked, serviced** and ready to drive." },
     "image": { "type": "image", "alt": "required" },
     "cta_label": { "type": "text", "default": "Browse" },
     "cta_link": { "type": "link", "default": "/" }
