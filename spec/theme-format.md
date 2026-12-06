@@ -100,6 +100,8 @@ Each field:
 | `options` | Required for `choice`, non-empty. |
 | `maxLength` | For `text` and `richtext`: the longest value allowed. *Accepted, not checked yet.* |
 | `alt` | For `image`: `"required"` when the image must have alt text. *Accepted, not checked yet.* |
+| `item` | Required for `list`: the fields of one item, by name, written like the component's own fields. Any type except `list`; at least one field. |
+| `maxItems` | Optional, for `list`: the most items a site may give, at least 1. Without it, the 10,000-item [limit](#output-and-limits) applies. |
 
 | Field type | Value |
 |---|---|
@@ -111,8 +113,22 @@ Each field:
 | `link` | A URL string. Values from the site must be [safe](#links-and-styles) (`site.invalid_link`). |
 | `image` | An object: `{ "url": "/assets/hero.jpg", "alt": "…", "width": 1200, "height": 600 }`. |
 | `color` | A color string, e.g. `#0055AA`. |
+| `list` | An array of objects, one per item, each with the fields named in `item`. One level: an item can't hold another list. |
 
-Apart from `link`, values are not yet checked against their field type: a `number` field given `"ten"` renders `ten`.
+A `list` field repeats a group of fields, such as the links of a menu:
+
+```json
+"nav": {
+  "type": "list",
+  "maxItems": 8,
+  "item": { "label": { "type": "text", "maxLength": 24 }, "link": { "type": "link" } },
+  "default": [ { "label": "Inventory", "link": "/listing" } ]
+}
+```
+
+A template loops over it: `{% for item in fields.nav %}<a href="{{ item.link | safe_url }}">{{ item.label }}</a>{% endfor %}`. A site's list replaces the theme's whole list; items are not merged one by one. Within an item, each value is used as given: an item's field `default` is not filled in.
+
+Apart from `link` and `list` (including `link` fields inside items), values are not yet checked against their field type: a `number` field given `"ten"` renders `ten`.
 
 ### Layouts, snippets and assets
 
@@ -185,7 +201,7 @@ Every key is optional. Values are resolved against the theme in this order:
 | Section variant | site `sections.<name>.variant` → theme `defaults.<name>.variant` → the schema's first variant |
 | Tokens | site `tokens` → token `default` |
 
-A site value that breaks a rule is reported (see [Site problems](#site-values-1)) and the next value in the order is used, so a site with problems still renders.
+A site value that breaks a rule is reported (see [Site problems](#site-values-1)) and the next value in the order is used, so a site with problems still renders. Two problems keep the site's list instead: a list longer than `maxItems` is cut to its first `maxItems` items, and an unsafe `link` inside an item is left out of that item.
 
 ## Rendering
 
@@ -334,7 +350,7 @@ It answers this machine only: a connection that doesn't come from a loopback add
 | `/assets/<path>` | A file from the theme's `assets/` folder, with its content type. |
 
 - **Site values and data:** `--site` and `--data`, or else the theme folder's own `site.json` and `data.json` when they exist (the starter has both), or else none.
-- **Problems:** any problem from the theme, the site file, the data file or the render is shown as an error page (status 500) that lists each problem's path, code and message. Unlike `render`, problems in the site's values also show the error page instead of the page.
+- **Problems:** any error from the theme, the site file, the data file or the render is shown as an error page (status 500) that lists each problem's path, code and message. Unlike `render`, errors in the site's values also show the error page instead of the page. Warnings, from the theme or the site (`site.list_too_long`), are printed to the console and the page is served.
 - **Not found (404):** an unknown layout or record, a record layout without a key, a key on a layout that isn't a record layout, or a missing asset. The page lists the theme's layouts.
 - **Assets:** every `/assets/…` request is resolved to a full path on disk, and anything outside the theme's `assets/` folder is not found (404). The path is checked as the browser sent it, before any clean-up, so `../`, `%2e%2e/`, `..%2f`, `..%5c` and absolute paths are all refused. Segments that are `.` or `..`, encoded `/` or `\`, drive letters and NUL are refused even when they would stay inside the folder, and so are links (symbolic links or junctions).
 - **Other methods:** only `GET` and `HEAD` are answered; anything else gets 405.
@@ -404,8 +420,11 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `component.name_mismatch` | The schema's `name` is not the folder name. | the schema |
 | `component.missing_variants` | `variants` is missing or empty. | the schema |
 | `component.duplicate_variant` | A variant is listed more than once (raised once per extra copy). | the schema |
-| `component.invalid_field_type` | A field's `type` is missing or is not `text`, `richtext`, `number`, `boolean`, `choice`, `link`, `image` or `color`. | the schema |
+| `component.invalid_field_type` | A field's `type` is missing or is not `text`, `richtext`, `number`, `boolean`, `choice`, `link`, `image`, `color` or `list`. Fields inside a list's `item` are checked the same way. | the schema |
 | `component.missing_options` | A `choice` field has no `options`, or an empty list. | the schema |
+| `component.missing_item` | A `list` field has no `item`, or `item` has no fields. | the schema |
+| `component.nested_list` | A field inside a list's `item` is itself a `list`. | the schema |
+| `component.invalid_max_items` | A `list` field's `maxItems` is less than 1. | the schema |
 
 ### Layouts and templates
 
@@ -420,7 +439,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 
 ### Site values
 
-These check a site's values (`site.json`) against the theme. Apart from `site.invalid_json`, the site still renders: the value in question is ignored and the next value in the [resolution order](#site-values) is used. Paths are the site file's name.
+These check a site's values (`site.json`) against the theme. Apart from `site.invalid_json`, the site still renders: the value in question is ignored and the next value in the [resolution order](#site-values) is used, except where the table says otherwise. Paths are the site file's name; the message names the value, e.g. `sections.site-header.fields.nav[2].link`.
 
 | Code | Raised when | Path |
 |---|---|---|
@@ -430,7 +449,9 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
 | `site.unknown_section` | `sections` names a component that does not exist. | the site file |
 | `site.unknown_variant` | `sections.<name>.variant` is not one of that component's variants. | the site file |
-| `site.invalid_link` | A value for a `link` field is not a string, or not a [safe URL](#links-and-styles), e.g. `javascript:…` or `data:…`. | the site file |
+| `site.invalid_link` | A value for a `link` field is not a string, or not a [safe URL](#links-and-styles), e.g. `javascript:…` or `data:…`. Inside a list item, the link is left out of that item and the rest of the list is kept. | the site file |
+| `site.invalid_list` | A value for a `list` field is not an array of objects. | the site file |
+| `site.list_too_long` | **Warning.** A list has more items than the field's `maxItems`. The first `maxItems` items are used. | the site file |
 
 ### Data
 
@@ -470,6 +491,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `list` | A `list` layout: `pageSize` caps `records`, `{% render %}` with arguments, `money` and `number`. |
 | `record` | A `record` layout: the record found by `key`, `default`, loops and conditions on record values. |
 | `overrides` | [Site values](#site-values) resolution: a value from each level (site, theme `defaults`, schema default), variants from the site, the theme and the first variant, token overrides, and the `theme.css` link. |
+| `list-field` | `list` fields: a site list cut to `maxItems` (`site.list_too_long`) with an unsafe link left out of one item, `forloop` and `size` on a list, and a list from the theme's `defaults`. |
 | `absolute-url` | A host-supplied `site.url`: `absolute_url` on paths, absolute, scheme-relative, relative and unsafe URLs, after `asset_url`, and `site.url` itself, in a canonical link and Open Graph tags. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
 

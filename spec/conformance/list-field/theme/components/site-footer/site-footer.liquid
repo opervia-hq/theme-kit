@@ -1,0 +1,5 @@
+<footer>
+  <ul>
+    {% for item in fields.links %}<li><a href="{{ item.link | safe_url }}">{{ item.label }}</a></li>{% endfor %}
+  </ul>
+</footer>

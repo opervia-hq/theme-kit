@@ -1,0 +1,7 @@
+{
+  "layout": "home",
+  "problems": [
+    "site.json: site.list_too_long",
+    "site.json: site.invalid_link"
+  ]
+}

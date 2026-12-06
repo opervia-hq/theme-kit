@@ -164,6 +164,169 @@ public class SiteResolverTests
         Assert.That(Problems(resolution), Is.Empty);
     }
 
+    // list fields
+
+    private const string HeroWithNav = """
+        { "name": "hero", "variants": ["split"],
+          "fields": {
+            "headline": { "type": "text", "default": "H" },
+            "nav": { "type": "list", "maxItems": 3,
+                     "item": { "label": { "type": "text" }, "link": { "type": "link" } },
+                     "default": [ { "label": "Inventory", "link": "/listing" } ] } } }
+        """;
+
+    private static SiteResolution ResolveNav(string nav, string schema = HeroWithNav)
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", schema);
+        return Resolve($$"""{ "sections": { "hero": { "fields": { "nav": {{nav}} } } } }""", harness);
+    }
+
+    private static string? Nav(SiteResolution resolution) => resolution.Site.Sections["hero"].Fields["nav"]?.ToJsonString();
+
+    private static string[] Messages(SiteResolution resolution) => resolution.Problems.Select(p => p.Message).ToArray();
+
+    [Test]
+    public void A_site_list_replaces_the_theme_list()
+    {
+        var resolution = ResolveNav("""[ { "label": "New", "link": "/new" }, { "label": "Used", "link": "https://example.com/used" } ]""");
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"New","link":"/new"},{"label":"Used","link":"https://example.com/used"}]"""));
+    }
+
+    [Test]
+    public void Without_a_site_list_the_schema_default_is_used()
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithNav);
+        Assert.That(Nav(Resolve("{}", harness)), Is.EqualTo("""[{"label":"Inventory","link":"/listing"}]"""));
+    }
+
+    [Test]
+    public void An_empty_site_list_is_kept()
+    {
+        var resolution = ResolveNav("[]");
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Nav(resolution), Is.EqualTo("[]"));
+    }
+
+    [Test]
+    public void Item_values_are_used_as_given()
+    {
+        // Unknown item properties are kept and missing ones are not filled in, like section fields.
+        var resolution = ResolveNav("""[ { "label": "A", "badge": "new" }, { } ]""");
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"A","badge":"new"},{}]"""));
+    }
+
+    [TestCase("\"Inventory\"", "a string", TestName = "Site_invalid_list(string)")]
+    [TestCase("{ \"label\": \"A\" }", "an object", TestName = "Site_invalid_list(object)")]
+    [TestCase("null", "null", TestName = "Site_invalid_list(null)")]
+    [TestCase("3", "a number", TestName = "Site_invalid_list(number)")]
+    [TestCase("true", "a boolean", TestName = "Site_invalid_list(boolean)")]
+    [TestCase("[ { \"label\": \"A\" }, \"B\" ]", "a string", TestName = "Site_invalid_list(item is a string)")]
+    [TestCase("[ { \"label\": \"A\" }, null ]", "null", TestName = "Site_invalid_list(item is null)")]
+    [TestCase("[ [ { \"label\": \"A\" } ] ]", "an array", TestName = "Site_invalid_list(item is an array)")]
+    public void Site_invalid_list_falls_back_to_the_theme_value(string nav, string found)
+    {
+        var resolution = ResolveNav(nav);
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteInvalidList) }));
+        Assert.That(Messages(resolution)[0], Does.StartWith("sections.hero.fields.nav").And.Contain($"found {found};"));
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"Inventory","link":"/listing"}]"""));
+    }
+
+    [Test]
+    public void Site_invalid_list_names_the_item()
+    {
+        var resolution = ResolveNav("""[ { "label": "A" }, { "label": "B" }, 7 ]""");
+        Assert.That(Messages(resolution)[0], Does.StartWith("sections.hero.fields.nav[2]: "));
+    }
+
+    [Test]
+    public void Site_invalid_list_falls_back_to_the_theme_defaults_value()
+    {
+        using var harness = new RenderHarness()
+            .With("components/hero/hero.schema.json", HeroWithNav)
+            .With("theme.json", RenderHarness.Manifest.Replace("\"headline\": \"Theme headline\"", "\"nav\": [ { \"label\": \"Theme\" } ]"));
+
+        var resolution = Resolve("""{ "sections": { "hero": { "fields": { "nav": "x" } } } }""", harness);
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteInvalidList) }));
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"Theme"}]"""));
+    }
+
+    [Test]
+    public void Site_list_too_long_is_a_warning_and_keeps_the_first_items()
+    {
+        var resolution = ResolveNav("""[ { "label": "1" }, { "label": "2" }, { "label": "3" }, { "label": "4" }, { "label": "5" } ]""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteListTooLong) }));
+        Assert.That(resolution.Problems[0].Severity, Is.EqualTo(ProblemSeverity.Warning));
+        Assert.That(Messages(resolution)[0], Does.StartWith("sections.hero.fields.nav: 5 items").And.Contain("at most 3"));
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"1"},{"label":"2"},{"label":"3"}]"""));
+    }
+
+    [Test]
+    public void A_list_of_exactly_max_items_is_not_too_long()
+    {
+        var resolution = ResolveNav("""[ { "label": "1" }, { "label": "2" }, { "label": "3" } ]""");
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(resolution.Site.Sections["hero"].Fields["nav"]!.AsArray(), Has.Count.EqualTo(3));
+    }
+
+    [Test]
+    public void Without_max_items_any_length_is_kept()
+    {
+        var items = string.Join(", ", Enumerable.Range(1, 50).Select(i => $$"""{ "label": "{{i}}" }"""));
+        var resolution = ResolveNav($"[ {items} ]", HeroWithNav.Replace("\"maxItems\": 3,", "", StringComparison.Ordinal));
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(resolution.Site.Sections["hero"].Fields["nav"]!.AsArray(), Has.Count.EqualTo(50));
+    }
+
+    [TestCase("\"javascript:alert(1)\"", TestName = "Site_invalid_link_in_a_list_item(javascript)")]
+    [TestCase("\"data:text/html,x\"", TestName = "Site_invalid_link_in_a_list_item(data)")]
+    [TestCase("42", TestName = "Site_invalid_link_in_a_list_item(not a string)")]
+    [TestCase("null", TestName = "Site_invalid_link_in_a_list_item(null)")]
+    public void Site_invalid_link_in_a_list_item_leaves_the_link_out(string link)
+    {
+        var resolution = ResolveNav($$"""[ { "label": "A", "link": "/a" }, { "label": "B", "link": "/b" }, { "label": "C", "link": {{link}} } ]""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteInvalidLink) }));
+        Assert.That(Messages(resolution)[0], Does.StartWith("sections.hero.fields.nav[2].link: "));
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"A","link":"/a"},{"label":"B","link":"/b"},{"label":"C"}]"""));
+    }
+
+    [Test]
+    public void Links_in_dropped_items_are_not_reported()
+    {
+        var resolution = ResolveNav("""[ { "label": "1" }, { "label": "2" }, { "label": "3" }, { "label": "4", "link": "javascript:alert(1)" } ]""");
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteListTooLong) }));
+    }
+
+    [Test]
+    public void Only_link_item_fields_are_checked_as_links()
+    {
+        var schema = HeroWithNav.Replace("\"label\": { \"type\": \"text\" }", "\"label\": { \"type\": \"text\" }, \"note\": { \"type\": \"richtext\" }, \"size\": { \"type\": \"choice\", \"options\": [\"s\"] }", StringComparison.Ordinal);
+        var resolution = ResolveNav("""[ { "label": "javascript:1", "note": "javascript:2", "size": "javascript:3", "other": "javascript:4" } ]""", schema);
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"javascript:1","note":"javascript:2","size":"javascript:3","other":"javascript:4"}]"""));
+    }
+
+    [Test]
+    public void Resolved_list_items_are_copies_of_the_site_values()
+    {
+        var site = SiteLoader.Parse("""{ "sections": { "hero": { "fields": { "nav": [ { "label": "A", "link": "javascript:x" } ] } } } }""").Site!;
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithNav);
+        SiteResolver.Resolve(ThemeLoader.Load(harness.Theme.Root).Theme!, site);
+
+        Assert.That(site.Sections["hero"].Fields["nav"]!.ToJsonString(), Is.EqualTo("""[{"label":"A","link":"javascript:x"}]"""), "the site's own value is not changed");
+    }
+
     [Test]
     public void Resolved_values_are_copies_of_the_site_values()
     {

@@ -11,7 +11,7 @@ public static class ThemeValidator
 
     public static IReadOnlySet<string> FieldTypes { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        "text", "richtext", "number", "boolean", "choice", "link", "image", "color",
+        "text", "richtext", "number", "boolean", "choice", "link", "image", "color", "list",
     };
 
     /// <summary>Loader problems followed by semantic problems. An empty list means the theme is valid.</summary>
@@ -145,14 +145,42 @@ public static class ThemeValidator
 
             foreach (var (fieldName, field) in schema.Fields)
             {
-                if (field.Type is not { } type || !FieldTypes.Contains(type))
-                {
-                    Add(problems, schemaPath, ProblemCodes.ComponentInvalidFieldType, $"Field \"{fieldName}\": type must be one of {string.Join(", ", FieldTypes)}, found \"{field.Type}\".");
-                }
-                else if (type == "choice" && field.Options is not { Count: > 0 })
-                {
-                    Add(problems, schemaPath, ProblemCodes.ComponentMissingOptions, $"Field \"{fieldName}\": choice fields need a non-empty \"options\" list.");
-                }
+                CheckField(schemaPath, fieldName, field, inItem: false, problems);
+            }
+        }
+    }
+
+    /// <param name="fieldName">The field's name, or <c>list.field</c> for a field inside a list's <c>item</c>.</param>
+    private static void CheckField(string schemaPath, string fieldName, FieldDefinition field, bool inItem, List<Problem> problems)
+    {
+        if (field.Type is not { } type || !FieldTypes.Contains(type))
+        {
+            Add(problems, schemaPath, ProblemCodes.ComponentInvalidFieldType, $"Field \"{fieldName}\": type must be one of {string.Join(", ", FieldTypes)}, found \"{field.Type}\".");
+        }
+        else if (type == "choice" && field.Options is not { Count: > 0 })
+        {
+            Add(problems, schemaPath, ProblemCodes.ComponentMissingOptions, $"Field \"{fieldName}\": choice fields need a non-empty \"options\" list.");
+        }
+        else if (type == "list" && inItem)
+        {
+            Add(problems, schemaPath, ProblemCodes.ComponentNestedList, $"Field \"{fieldName}\": a list item can't contain another list.");
+        }
+        else if (type == "list")
+        {
+            if (field.MaxItems is < 1)
+            {
+                Add(problems, schemaPath, ProblemCodes.ComponentInvalidMaxItems, $"Field \"{fieldName}\": \"maxItems\" must be at least 1, found {field.MaxItems}.");
+            }
+
+            if (field.Item is not { Count: > 0 } item)
+            {
+                Add(problems, schemaPath, ProblemCodes.ComponentMissingItem, $"Field \"{fieldName}\": list fields need an \"item\" with at least one field.");
+                return;
+            }
+
+            foreach (var (itemName, itemField) in item)
+            {
+                CheckField(schemaPath, $"{fieldName}.{itemName}", itemField, inItem: true, problems);
             }
         }
     }

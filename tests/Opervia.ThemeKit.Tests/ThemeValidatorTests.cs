@@ -257,6 +257,71 @@ public class ThemeValidatorTests
         AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentMissingOptions));
     }
 
+    // list fields
+
+    private const string NavItem = """ "label": { "type": "text" }, "link": { "type": "link" } """;
+
+    [TestCase(""" "maxItems": 8, "item": { NAV }, "default": [ { "label": "Inventory", "link": "/listing" } ] """, TestName = "List_field_is_valid(full)")]
+    [TestCase(""" "item": { "label": { "type": "text" } } """, TestName = "List_field_is_valid(no maxItems or default)")]
+    [TestCase(""" "maxItems": 1, "item": { "style": { "type": "choice", "options": ["a"] } } """, TestName = "List_field_is_valid(maxItems 1, choice item)")]
+    public void List_field_is_valid(string definition)
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: $$""" "nav": { "type": "list", {{definition.Replace("NAV", NavItem, StringComparison.Ordinal)}} } """));
+        AssertProblems(theme);
+    }
+
+    [TestCase(""" "type": "list" """, TestName = "Component_missing_item(none)")]
+    [TestCase(""" "type": "list", "item": { } """, TestName = "Component_missing_item(empty)")]
+    public void Component_missing_item(string definition)
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: $$""" "nav": { {{definition}} } """));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentMissingItem));
+    }
+
+    [Test]
+    public void Component_nested_list()
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: """
+            "nav": { "type": "list", "item": { "label": { "type": "text" }, "children": { "type": "list", "item": { "label": { "type": "text" } } } } }
+            """));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentNestedList));
+    }
+
+    [TestCase(0, TestName = "Component_invalid_max_items(0)")]
+    [TestCase(-1, TestName = "Component_invalid_max_items(-1)")]
+    public void Component_invalid_max_items(int maxItems)
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: $$""" "nav": { "type": "list", "maxItems": {{maxItems}}, "item": { {{NavItem}} } } """));
+        AssertProblems(theme, ("components/hero/hero.schema.json", ProblemCodes.ComponentInvalidMaxItems));
+    }
+
+    [TestCase(""" "label": { "type": "string" } """, ProblemCodes.ComponentInvalidFieldType, TestName = "Item_fields_are_checked(invalid type)")]
+    [TestCase(""" "label": { "default": "x" } """, ProblemCodes.ComponentInvalidFieldType, TestName = "Item_fields_are_checked(missing type)")]
+    [TestCase(""" "style": { "type": "choice" } """, ProblemCodes.ComponentMissingOptions, TestName = "Item_fields_are_checked(choice without options)")]
+    public void Item_fields_are_checked(string item, string code)
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: $$""" "nav": { "type": "list", "item": { {{item}} } } """));
+        var problems = ThemeValidator.Validate(ThemeLoader.Load(theme.Root));
+        Assert.That(problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("components/hero/hero.schema.json", code) }));
+        Assert.That(problems[0].Message, Does.StartWith("Field \"nav."), "the message names the item field as list.field");
+    }
+
+    [Test]
+    public void A_list_with_a_missing_item_and_a_bad_max_items_reports_both()
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: """ "nav": { "type": "list", "maxItems": 0 } """));
+        AssertProblems(theme,
+            ("components/hero/hero.schema.json", ProblemCodes.ComponentInvalidMaxItems),
+            ("components/hero/hero.schema.json", ProblemCodes.ComponentMissingItem));
+    }
+
+    [Test]
+    public void A_wrongly_typed_item_or_max_items_is_invalid_json()
+    {
+        using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: """ "nav": { "type": "list", "maxItems": "8", "item": { } } """));
+        Assert.That(Problems(theme).Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.ThemeInvalidJson }));
+    }
+
     // layout.*
 
     [TestCase(""" { "mode": "list" } """, TestName = "Layout_invalid_front_matter(missing source)")]
