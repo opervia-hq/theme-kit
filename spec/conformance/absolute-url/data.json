@@ -1,0 +1,16 @@
+{
+  "inventory": [
+    {
+      "slug": "2024-example-suv",
+      "photo": "suv front.jpg",
+      "links": [
+        "/inventory",
+        "https://www.example.org/finance?term=36&rate=low",
+        "//cdn.example.com/brochure.pdf",
+        "compare",
+        "javascript:alert(1)",
+        "/my page"
+      ]
+    }
+  ]
+}

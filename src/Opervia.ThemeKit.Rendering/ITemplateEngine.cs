@@ -96,12 +96,17 @@ public sealed record TemplateReference(string Name, int? Line);
 /// <param name="Partials">Templates <c>{% render "name" %}</c> may use, keyed by name, e.g. <c>card</c> or <c>components/hero</c>.</param>
 /// <param name="Sections">Looks up <c>{% section "name" %}</c>; null means there is no such section.</param>
 /// <param name="Styles">The markup <c>{% theme_styles %}</c> writes, already validated; written as is.</param>
+/// <param name="SiteUrl">
+/// The origin <c>absolute_url</c> puts before a path, e.g. <c>https://www.example.com</c>, already validated;
+/// null when there is none, and paths stay as they are.
+/// </param>
 public sealed record TemplateRenderRequest(
     ICompiledTemplate Template,
     JsonObject Model,
     IReadOnlyDictionary<string, ICompiledTemplate> Partials,
     Func<string, SectionContent?> Sections,
-    string Styles);
+    string Styles,
+    string? SiteUrl = null);
 
 /// <summary>A section's template and resolved values, rendered in a scope that adds <c>variant</c> and <c>fields</c>.</summary>
 public sealed record SectionContent(ICompiledTemplate Template, string Variant, JsonObject Fields);

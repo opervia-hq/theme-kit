@@ -102,6 +102,7 @@ public class ConformanceTests
     [TestCase("""{ "layout": "home", "site": "x" }""", "unknown property \"site\"")]
     [TestCase("""{ "key": "x" }""", "\"layout\" must be a string")]
     [TestCase("""{ "layout": "home", "key": 1 }""", "\"key\" must be a string")]
+    [TestCase("""{ "layout": "home", "url": true }""", "\"url\" must be a string")]
     [TestCase("""{ "layout": "home", "problems": "x" }""", "\"problems\" must be a list")]
     [TestCase("""[]""", "must be a JSON object")]
     public async Task Runner_rejects_a_malformed_request(string request, string message)

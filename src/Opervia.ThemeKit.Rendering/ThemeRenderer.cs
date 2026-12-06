@@ -20,8 +20,11 @@ public sealed class ThemeRenderer
     /// <summary>The filter that turns an asset path into <c>/assets/…</c>; every engine must provide it.</summary>
     public const string AssetUrlFilter = "asset_url";
 
+    /// <summary>The filter that puts the site's URL before a path; every engine must provide it.</summary>
+    public const string AbsoluteUrlFilter = "absolute_url";
+
     /// <summary>Filters whose output can't choose a URL's scheme, so it may start an <c>href</c> or <c>src</c> value.</summary>
-    private static readonly HashSet<string> UrlSafeFilters = new(StringComparer.Ordinal) { SafeUrlFilter, AssetUrlFilter };
+    private static readonly HashSet<string> UrlSafeFilters = new(StringComparer.Ordinal) { SafeUrlFilter, AssetUrlFilter, AbsoluteUrlFilter };
 
     private readonly Theme theme;
     private readonly ITemplateEngine engine;
@@ -132,14 +135,21 @@ public sealed class ThemeRenderer
         }
 
         var layout = theme.Layouts[layoutName];
-        var model = BuildModel(layout, site, data, recordKey, out var modelError);
+        string? siteUrl = null;
+        if (site.Url is { } url && !UrlRules.TryGetOrigin(url, out siteUrl))
+        {
+            // Re-checked here like token values, because the host supplies it.
+            return RenderResult.Failure(new Problem(layout.Path, ProblemCodes.RenderError, $"The site URL \"{url}\" is not an http or https origin such as https://www.example.com (no path, query or fragment)."));
+        }
+
+        var model = BuildModel(layout, site, siteUrl, data, recordKey, out var modelError);
         var styles = BuildStyles(site, out var stylesError);
         if ((modelError ?? stylesError) is { } error)
         {
             return RenderResult.Failure(new Problem(layout.Path, ProblemCodes.RenderError, error));
         }
 
-        var request = new TemplateRenderRequest(template, model, partials, name => Section(name, site), styles);
+        var request = new TemplateRenderRequest(template, model, partials, name => Section(name, site), styles, siteUrl);
         return await engine.RenderAsync(request, cancellationToken);
     }
 
@@ -160,7 +170,7 @@ public sealed class ThemeRenderer
     }
 
     /// <summary>The dedicated model (AGENTS.md §6.5): only JSON nodes, copied so renders never share or mutate input.</summary>
-    private static JsonObject BuildModel(Layout layout, ResolvedSite site, JsonObject? data, string? recordKey, out string? error)
+    private static JsonObject BuildModel(Layout layout, ResolvedSite site, string? siteUrl, JsonObject? data, string? recordKey, out string? error)
     {
         error = null;
         var tokens = new JsonObject();
@@ -175,7 +185,13 @@ public sealed class ThemeRenderer
             brand[name] = value?.DeepClone();
         }
 
-        var model = new JsonObject { ["site"] = new JsonObject { ["tokens"] = tokens, ["brand"] = brand } };
+        var siteObject = new JsonObject { ["tokens"] = tokens, ["brand"] = brand };
+        if (siteUrl is not null)
+        {
+            siteObject["url"] = siteUrl;
+        }
+
+        var model = new JsonObject { ["site"] = siteObject };
 
         if (layout.FrontMatter.Data is not { Source: { } source, Mode: { } mode } declared)
         {

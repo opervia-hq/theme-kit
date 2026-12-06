@@ -207,6 +207,38 @@ public class CliTests
     }
 
     [Test]
+    public async Task Render_url_sets_site_url_and_absolute_url()
+    {
+        using var harness = new RenderHarness().WithLayout("<link rel=\"canonical\" href=\"{{ '/inventory' | absolute_url }}\">{{ site.url }}");
+
+        var withUrl = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t", "--url", "https://www.example.com");
+        var without = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t");
+
+        Assert.That((withUrl.ExitCode, withUrl.Stderr), Is.EqualTo((Ok, "")));
+        Assert.That(withUrl.Stdout, Is.EqualTo("<link rel=\"canonical\" href=\"https://www.example.com/inventory\">https://www.example.com"));
+        Assert.That(without.Stdout, Is.EqualTo("<link rel=\"canonical\" href=\"/inventory\">"));
+    }
+
+    [Test]
+    public async Task Render_url_that_is_not_an_origin_is_a_render_error()
+    {
+        using var harness = new RenderHarness().WithLayout("{{ site.url }}");
+
+        var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "t", "--url", "https://www.example.com/shop");
+
+        Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
+        Assert.That(run.StderrLines.Select(Code), Is.EqualTo(new[] { ProblemCodes.RenderError }));
+        Assert.That(run.StderrLines[0], Does.StartWith("layouts/t.liquid: render.error: The site URL \"https://www.example.com/shop\""));
+    }
+
+    [Test]
+    public async Task Help_lists_the_url_option()
+    {
+        var run = await CliRunner.RunAsync("help");
+        Assert.That(run.Stdout, Does.Contain("--url <origin>"));
+    }
+
+    [Test]
     public async Task Render_comparing_a_text_price_with_a_number_is_a_render_error_not_a_crash()
     {
         using var harness = new RenderHarness().With("layouts/home.liquid", """

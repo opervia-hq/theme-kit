@@ -19,7 +19,7 @@ internal static partial class ConformanceRunner
     public const string RequestFile = "request.json";
     public const string ExpectedFile = "expected.html";
 
-    private static readonly HashSet<string> RequestProperties = ["layout", "key", "problems"];
+    private static readonly HashSet<string> RequestProperties = ["layout", "key", "url", "problems"];
 
     /// <summary>Null when the case passes; otherwise why it failed.</summary>
     public static async Task<string?> RunAsync(string caseDirectory, ITemplateEngine? engine = null)
@@ -78,7 +78,7 @@ internal static partial class ConformanceRunner
         RenderResult result;
         try
         {
-            result = await renderer.RenderAsync(request.Layout, resolution.Site, data, request.Key);
+            result = await renderer.RenderAsync(request.Layout, resolution.Site with { Url = request.Url }, data, request.Key);
         }
         catch (RenderNotFoundException ex)
         {
@@ -110,7 +110,7 @@ internal static partial class ConformanceRunner
     public static string NormalizeHtml(string html) =>
         BetweenTags().Replace(Whitespace().Replace(html, " "), "><").Trim();
 
-    private sealed record Request(string Layout, string? Key, IReadOnlyList<string> Problems);
+    private sealed record Request(string Layout, string? Key, string? Url, IReadOnlyList<string> Problems);
 
     private static Request? ReadRequest(string path, out string failure)
     {
@@ -144,16 +144,9 @@ internal static partial class ConformanceRunner
             return null;
         }
 
-        string? key = null;
-        if (json["key"] is { } keyNode)
+        if (!OptionalString(json, "key", out var key, ref failure) || !OptionalString(json, "url", out var url, ref failure))
         {
-            if (keyNode is not JsonValue keyValue || !keyValue.TryGetValue<string>(out var keyText))
-            {
-                failure = "\"key\" must be a string";
-                return null;
-            }
-
-            key = keyText;
+            return null;
         }
 
         var problems = new List<string>();
@@ -177,7 +170,24 @@ internal static partial class ConformanceRunner
             }
         }
 
-        return new Request(layout, key, problems);
+        return new Request(layout, key, url, problems);
+    }
+
+    private static bool OptionalString(JsonObject json, string name, out string? value, ref string failure)
+    {
+        value = null;
+        if (json[name] is not { } node)
+        {
+            return true;
+        }
+
+        if (node is not JsonValue text || !text.TryGetValue(out value))
+        {
+            failure = $"\"{name}\" must be a string";
+            return false;
+        }
+
+        return true;
     }
 
     private static string Difference(string expected, string actual)

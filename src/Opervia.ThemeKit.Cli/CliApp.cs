@@ -26,8 +26,11 @@ internal static class CliApp
               --site <file>     Site values (site.json). Default: none, so theme defaults apply.
               --data <file>     Data (data.json), e.g. { "inventory": [ ... ] }. Default: none.
               --key <value>     For a record layout: the record to show, e.g. a slug.
+              --url <origin>    The site's URL for site.url and absolute_url, e.g. https://www.example.com.
+                                Default: none, so absolute_url leaves paths as they are.
               --out <file>      Write the HTML to a file instead of standard output.
           dev <theme>           Preview the theme at http://localhost:5555/, re-reading it on every request.
+                                site.url is the preview's own address, e.g. http://localhost:5555.
               --port <number>   Port to listen on. Default: 5555.
               --site <file>     Site values. Default: the theme folder's site.json, if any.
               --data <file>     Data. Default: the theme folder's data.json, if any.
@@ -39,7 +42,7 @@ internal static class CliApp
         """;
 
     private static readonly HashSet<string> NoOptions = [];
-    private static readonly HashSet<string> RenderOptions = ["--layout", "--site", "--data", "--key", "--out"];
+    private static readonly HashSet<string> RenderOptions = ["--layout", "--site", "--data", "--key", "--url", "--out"];
     private static readonly HashSet<string> DevOptions = ["--port", "--site", "--data"];
 
     public static async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr)
@@ -169,7 +172,7 @@ internal static class CliApp
         RenderResult result;
         try
         {
-            result = await renderer.RenderAsync(layout, resolution.Site, data, args.Option("--key"));
+            result = await renderer.RenderAsync(layout, resolution.Site with { Url = args.Option("--url") }, data, args.Option("--key"));
         }
         catch (RenderNotFoundException ex)
         {
@@ -219,7 +222,7 @@ internal static class CliApp
             stop.Cancel();
         };
 
-        return await DevServer.RunAsync(new DevSite(themeDirectory, site, data), port, stdout, stop.Token);
+        return await DevServer.RunAsync(new DevSite(themeDirectory, site, data, $"http://localhost:{port}"), port, stdout, stop.Token);
     }
 
     private static ThemeCheckResult Check(string themeDirectory)
