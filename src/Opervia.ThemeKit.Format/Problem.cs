@@ -37,6 +37,8 @@ public static class ProblemCodes
     public const string TokenDefaultNotInOptions = "token.default_not_in_options";
     public const string TokenInvalidDefault = "token.invalid_default";
     public const string TokenInvalidOption = "token.invalid_option";
+    public const string TokenInvalidFontOption = "token.invalid_font_option";
+    public const string TokenMissingFontFile = "token.missing_font_file";
 
     public const string DefaultsUnknownSection = "defaults.unknown_section";
     public const string DefaultsUnknownVariant = "defaults.unknown_variant";
