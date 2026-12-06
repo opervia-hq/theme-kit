@@ -120,7 +120,9 @@ public sealed record TemplateRenderRequest(
 
 /// <summary>
 /// A section's template and resolved values, rendered in a scope that adds <c>variant</c>, <c>fields</c> and the
-/// tag's data arguments (evaluated where the tag is), but not <c>id</c>.
+/// tag's data arguments (evaluated where the tag is), but not <c>id</c>. A <see cref="JsonValue"/> holding an
+/// <see cref="HtmlFragment"/> in <paramref name="Fields"/> is written without encoding; every other value is encoded.
+/// Engines read <paramref name="Fields"/> without copying or changing it, so the caller gives a fresh object per call.
 /// </summary>
 public sealed record SectionContent(ICompiledTemplate Template, string Variant, JsonObject Fields);
 

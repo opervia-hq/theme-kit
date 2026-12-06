@@ -106,7 +106,7 @@ Each field:
 | Field type | Value |
 |---|---|
 | `text` | A string. Encoded on output. |
-| `richtext` | A string. Encoded on output exactly like `text` for now. |
+| `richtext` | A string of Markdown, written as HTML from a small subset (see [Rich text](#rich-text)). A value that isn't a string is output like any other value. |
 | `number` | A number. |
 | `boolean` | `true` or `false`. |
 | `choice` | One of the field's `options`. |
@@ -272,13 +272,37 @@ A section without an id uses steps 2, 4 and 5. So a site value under the compone
 | `asset_url` | `{{ "img/logo.png" \| asset_url }}` | `/assets/img/logo.png` (each path part URL-escaped) |
 | `safe_url` | `{{ fields.cta_link \| safe_url }}` | The URL unchanged when it is [safe](#links-and-styles), otherwise `""`. |
 | `absolute_url` | `{{ "/inventory" \| absolute_url }}` | `https://www.example.com/inventory`: `site.url` before a path that starts with one `/`. Without a `site.url` the path is unchanged. Any other [safe](#links-and-styles) URL (absolute, `//host/…`, relative without a leading `/`) is unchanged; an unsafe URL becomes `""`. For canonical links, Open Graph tags and sitemaps. |
+| `markdown` | `{{ record.description \| markdown }}` | The value as HTML from the [rich text](#rich-text) subset, like a `richtext` field. Any value is accepted (numbers become text, nil becomes `""`); it is still untrusted, and the subset is what keeps it safe. |
 | `raw` | `{{ value \| raw }}` | Same as `{{ value }}`: still HTML-encoded. |
 
 `money` and `number` also accept numeric strings such as `"32990"`; any other value is returned unchanged.
 
 ### Output and limits
 
-All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. Rich text is encoded like plain text for now.
+All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. The one exception is [rich text](#rich-text), which is written as the subset's HTML.
+
+### Rich text
+
+A `richtext` field's value, and the result of the `markdown` filter, is Markdown written as HTML. Only this subset becomes markup:
+
+| Markdown | HTML |
+|---|---|
+| A blank line between paragraphs | `<p>…</p>` around each |
+| A single newline inside a paragraph (also two trailing spaces or `\`) | `<br>` |
+| `**strong**` or `__strong__` | `<strong>strong</strong>` |
+| `*em*` or `_em_` | `<em>em</em>` |
+| `[text](url)`, and `[text]` with a `[text]: url` line | `<a href="url">text</a>` when the URL is [safe](#links-and-styles); otherwise the text alone. A link title is dropped. |
+| Lines starting `- ` (or `* `, `+ `) | `<ul><li>…</li></ul>` |
+| Lines starting `1. ` (or `1) `) | `<ol><li>…</li></ol>`; a list starting at another number gets `start`, e.g. `<ol start="3">` |
+
+- Everything else is written as encoded text, as it was typed: HTML (`<b>`, `<script>`), headings (`#`), quotes (`>`), code (`` ` ``, fences, indented lines, which lose their indent), rules (`---`), images (`![alt](url)`), autolinks (`<https://…>`) and tables.
+- Lists have one level. A list inside a list item is written as its lines of text, joined by `<br>`.
+- In a list whose items are separated by blank lines, each item's paragraphs get `<p>`; otherwise an item's text is written directly in the `<li>`.
+- Text is HTML-encoded, including quotes and every character outside ASCII (`é` is written `&#xE9;`). Markdown entities such as `&copy;` are decoded, then encoded again.
+- Input nested too deeply to parse is written as encoded text.
+- In `list` fields, `richtext` item fields are converted too. Brand slots are not fields and are never rich text; use `markdown` on them if needed.
+
+The HTML is written as it is, not encoded again. A filter that changes rich text gives ordinary text, which is encoded: `{{ fields.body | append: "!" }}` writes the `<p>` tags as text, and so does `raw`. `default` keeps a non-empty value as it is. `contains` and `size` work on the HTML, and `assign` and `capture` keep it as it is.
 
 ### Links and styles
 
@@ -519,6 +543,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `section-ids` | [Section ids and arguments](#section-ids-and-arguments): a site value by component name beating a theme default by id, a theme variant by id, site values by id, and data arguments from a loop and from `records.first`. |
 | `list-field` | `list` fields: a site list cut to `maxItems` (`site.list_too_long`) with an unsafe link left out of one item, `forloop` and `size` on a list, and a list from the theme's `defaults`. |
 | `absolute-url` | A host-supplied `site.url`: `absolute_url` on paths, absolute, scheme-relative, relative and unsafe URLs, after `asset_url`, and `site.url` itself, in a canonical link and Open Graph tags. |
+| `richtext` | [Rich text](#rich-text): a `richtext` field from the site, from the schema default and inside list items, the `markdown` filter on record data, hostile Markdown (HTML, `javascript:` links, entity tricks), text outside the subset, and a filter on rich text giving encoded text. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
 
 The suite runs with `dotnet test`. To add a case, add a folder; it is picked up automatically.

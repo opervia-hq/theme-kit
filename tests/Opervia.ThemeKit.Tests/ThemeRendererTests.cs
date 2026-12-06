@@ -211,6 +211,60 @@ public class ThemeRendererTests
             """<h1 class="split">Theme headline</h1><a>All</a>|<h1 class="full-bleed">Top</h1><a>All</a>|<h1 class="split">Theme headline</h1><a>All</a>"""));
     }
 
+    // Render: richtext fields
+
+    private const string RichTextSchema = """
+        { "name": "hero", "variants": ["split"],
+          "fields": {
+            "body": { "type": "richtext", "default": "**Default**" },
+            "plain": { "type": "text", "default": "*not markdown*" },
+            "points": { "type": "list", "item": { "title": { "type": "text" }, "detail": { "type": "richtext" } } } } }
+        """;
+
+    private static RenderHarness WithRichText() => new RenderHarness()
+        .With("components/hero/hero.schema.json", RichTextSchema)
+        .With("components/hero/hero.liquid", "{{ fields.body }}|{{ fields.plain }}|{% for p in fields.points %}[{{ p.title }}:{{ p.detail }}]{% endfor %}")
+        .WithLayout("{% section 'hero' %}");
+
+    [Test]
+    public async Task Richtext_defaults_are_markdown_too()
+    {
+        using var harness = WithRichText();
+        Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo("<p><strong>Default</strong></p>|*not markdown*|"));
+    }
+
+    [Test]
+    public async Task Richtext_site_values_and_list_items_are_markdown()
+    {
+        using var harness = WithRichText();
+
+        var html = await harness.RenderHtmlAsync(siteJson: """
+            { "sections": { "hero": { "fields": {
+                "body": "Visit [Example Motors](https://www.example.com) <script>",
+                "plain": "<b>x</b>",
+                "points": [ { "title": "*One*", "detail": "- a\n- b" }, { "title": "Two" } ] } } } }
+            """);
+
+        Assert.That(html, Is.EqualTo(
+            "<p>Visit <a href=\"https://www.example.com\">Example Motors</a> &lt;script&gt;</p>|&lt;b&gt;x&lt;/b&gt;|"
+            + "[*One*:<ul><li>a</li><li>b</li></ul>][Two:]"));
+    }
+
+    [Test]
+    public async Task Richtext_in_a_section_id_and_the_site_values_stay_unchanged()
+    {
+        using var harness = WithRichText().WithLayout("{% section 'hero', id: 'top' %}{% section 'hero', id: 'top' %}");
+        var site = harness.Site("""{ "sections": { "top": { "fields": { "body": "*a*" } } } }""");
+        var renderer = harness.Compile();
+
+        var first = await renderer.RenderAsync("t", site, RenderHarness.Inventory());
+        var second = await renderer.RenderAsync("t", site, RenderHarness.Inventory());
+
+        Assert.That(first.Html, Is.EqualTo("<p><em>a</em></p>|*not markdown*|<p><em>a</em></p>|*not markdown*|"));
+        Assert.That(second.Html, Is.EqualTo(first.Html));
+        Assert.That(site.Sections["top"].Fields["body"]!.GetValue<string>(), Is.EqualTo("*a*"));
+    }
+
     [Test]
     public async Task Data_arguments_reach_the_component()
     {

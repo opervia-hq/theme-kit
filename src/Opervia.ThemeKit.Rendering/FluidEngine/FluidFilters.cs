@@ -29,7 +29,12 @@ internal static class FluidFilters
         filters.AddFilter(ThemeRenderer.AssetUrlFilter, AssetUrl);
         filters.AddFilter(ThemeRenderer.SafeUrlFilter, SafeUrl);
         filters.AddFilter(ThemeRenderer.AbsoluteUrlFilter, AbsoluteUrl);
+        filters.AddFilter(ThemeRenderer.MarkdownFilter, Markdown);
     }
+
+    /// <summary>Any value as the Markdown subset's HTML (<see cref="Markdown.MarkdownSubset"/>); nil is <c>""</c>.</summary>
+    private static ValueTask<FluidValue> Markdown(FluidValue input, FilterArguments arguments, TemplateContext context) =>
+        ValueTask.FromResult<FluidValue>(new FluidHtmlValue(Rendering.Markdown.MarkdownSubset.ToHtml(input.ToStringValue(context))));
 
     /// <summary>
     /// <c>"/inventory"</c> → <c>https://www.example.com/inventory</c> with the request's site URL; without one, the path

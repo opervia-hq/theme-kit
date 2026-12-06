@@ -1,0 +1,13 @@
+{
+  "sections": {
+    "story": {
+      "fields": {
+        "body": "Welcome to **Example Motors**.\nOpen six days a week.\n\nSee [our stock](/inventory) or [call us](tel:+15550100).\n\n3. Choose\n4. Drive\n\n# Not a heading\n<script>alert(1)</script>\n[bad](javascript:alert(1)) [tricky](&#106;avascript:alert(1)) ![img](/a.png)",
+        "faq": [
+          { "question": "<b>Trade-ins?</b>", "answer": "- Yes\n- *Any* make\n  - nested" },
+          { "question": "Financing?", "answer": "See [rates](https://www.example.com/rates \"Rates\")." }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "name": "conformance-richtext",
+  "version": "1.0.0",
+  "tokens": {
+    "color.primary": { "type": "color", "default": "#C8102E" }
+  }
+}

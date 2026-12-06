@@ -72,6 +72,66 @@ public class SandboxTests
         Assert.That(await new EngineHarness().RenderHtmlAsync("{{ x | raw }}", new JsonObject { ["x"] = Script }), Is.EqualTo(Escaped));
     }
 
+    // §6.2 Rich text: only the Markdown subset's HTML is written unencoded, and anything a filter makes from it is encoded.
+
+    private static EngineHarness RichText(string template, string markdown = "**Hi** [x](/a)") =>
+        new EngineHarness().WithSection("hero", template, fields: new JsonObject { ["body"] = HtmlFragment.NodeFromMarkdown(markdown) });
+
+    [Test]
+    public async Task Rule2_richtext_is_written_as_subset_html()
+    {
+        Assert.That(await RichText("{{ fields.body }}").RenderHtmlAsync("{% section 'hero' %}"), Is.EqualTo("<p><strong>Hi</strong> <a href=\"/a\">x</a></p>"));
+        Assert.That(await RichText("{{ fields.body }}", Script).RenderHtmlAsync("{% section 'hero' %}"), Is.EqualTo($"<p>{Escaped}</p>"));
+    }
+
+    [TestCase("{{ fields.body | append: x }}", TestName = "Rule2_filters_on_richtext_encode(append)")]
+    [TestCase("{{ fields.body | prepend: x }}", TestName = "Rule2_filters_on_richtext_encode(prepend)")]
+    [TestCase("{{ fields.body | replace: 'Hi', x }}", TestName = "Rule2_filters_on_richtext_encode(replace)")]
+    [TestCase("{{ fields.body | replace_first: 'Hi', x }}", TestName = "Rule2_filters_on_richtext_encode(replace_first)")]
+    [TestCase("{{ fields.body | replace_last: 'Hi', x }}", TestName = "Rule2_filters_on_richtext_encode(replace_last)")]
+    [TestCase("{{ fields.body | truncate: 5, x }}", TestName = "Rule2_filters_on_richtext_encode(truncate)")]
+    [TestCase("{{ fields.body | raw | append: x }}", TestName = "Rule2_filters_on_richtext_encode(raw)")]
+    [TestCase("{{ fields.body | upcase | append: x }}", TestName = "Rule2_filters_on_richtext_encode(upcase)")]
+    public async Task Rule2_filters_on_richtext_encode(string template)
+    {
+        var html = await RichText(template).RenderHtmlAsync("{% section 'hero', x: x %}", new JsonObject { ["x"] = Script });
+
+        Assert.That(html, Does.Not.Contain("<"), "the subset's tags and the data are both encoded");
+        Assert.That(html, Does.Contain("&lt;"));
+    }
+
+    [Test]
+    public async Task Rule2_richtext_can_be_assigned_captured_and_tested()
+    {
+        var template = "{% assign b = fields.body %}{{ b }}|{% capture c %}{{ fields.body }}{% endcapture %}{{ c }}|"
+            + "{% if fields.body contains '<em>' %}yes{% endif %}|{{ fields.body.size }}|{{ fields.body | default: 'none' }}|"
+            + "{% if fields.body == b %}same{% endif %}{% if fields.body == '<p><em>a</em></p>' %}+text{% endif %}{% if fields.body == 'x' %}wrong{% endif %}";
+
+        var html = await RichText(template, "*a*").RenderHtmlAsync("{% section 'hero' %}");
+
+        Assert.That(html, Is.EqualTo("<p><em>a</em></p>|<p><em>a</em></p>|yes|17|<p><em>a</em></p>|same+text"));
+    }
+
+    [Test]
+    public async Task Rule2_data_cannot_pose_as_richtext()
+    {
+        var fields = JsonNode.Parse($$"""{ "body": { "Html": "{{Script.Replace("/", "\\/")}}" }, "text": "<p>x</p>" }""")!.AsObject();
+        var engine = new EngineHarness().WithSection("hero", "{{ fields.body.Html }}|{{ fields.text }}", fields: fields);
+
+        Assert.That(await engine.RenderHtmlAsync("{% section 'hero' %}"), Is.EqualTo($"{Escaped}|&lt;p&gt;x&lt;/p&gt;"));
+    }
+
+    [TestCase("{{ x | markdown }}", "**Hi** <script>", "<p><strong>Hi</strong> &lt;script&gt;</p>", TestName = "Markdown_filter(subset)")]
+    [TestCase("{{ x | markdown }}", "[x](javascript:alert(1))", "<p>x</p>", TestName = "Markdown_filter(unsafe link)")]
+    [TestCase("{{ missing | markdown }}", "", "", TestName = "Markdown_filter(nil)")]
+    [TestCase("{{ 5 | markdown }}", "", "<p>5</p>", TestName = "Markdown_filter(number)")]
+    [TestCase("{{ x | markdown | append: x }}", "*a*", "&lt;p&gt;&lt;em&gt;a&lt;/em&gt;&lt;/p&gt;*a*", TestName = "Markdown_filter(then another filter)")]
+    [TestCase("{{ x | markdown | markdown }}", "*a*", "<p>&lt;p&gt;&lt;em&gt;a&lt;/em&gt;&lt;/p&gt;</p>", TestName = "Markdown_filter(twice)")]
+    public async Task Markdown_filter(string template, string markdown, string expected)
+    {
+        Assert.That(await new EngineHarness().RenderHtmlAsync(template, new JsonObject { ["x"] = markdown }), Is.EqualTo(expected));
+    }
+
     // safe_url: the one URL rule (UrlRules), as a filter.
 
     [TestCase("https://example.com/a?b=1", "https://example.com/a?b=1")]

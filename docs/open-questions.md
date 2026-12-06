@@ -86,3 +86,15 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
    - `defaults` keys that aren't component names are checked when compiling, because only templates say which ids exist; `ThemeValidator` alone no longer reports `defaults.unknown_section`. A full validation (load + validate + compile) reports it as before.
    - Resolution needs the ids, so `SiteResolver.Resolve` takes the renderer's `SectionIds`. A host that builds its own `ResolvedSite` adds an entry per id; when there is none, the renderer uses the component's entry.
    - A value under the component's name in the site beats a theme default under an id (0003's order). So a site that sets `sections.hero.fields.headline` overrides every placement, including ones the theme styled differently by id. The dev server serves the page and prints it to the console, as for theme warnings; `render` exits `0` when it is the only problem.
+45. **Rich text details 0003 left open** (decision 0004 has the implementation). Chosen, each the simplest backward-compatible option:
+   - A nested list is written as its lines of text joined by `<br>` inside the outer item, since 0003 says "one level" and "everything else is escaped text". Its `- ` markers stay visible.
+   - Images are written as their Markdown source (`![alt](url)`), like the other unsupported syntax. They could become `<img>` later without breaking anything.
+   - CommonMark's other spellings of the subset work, because the parser follows CommonMark: `_em_`, `__strong__`, `* ` and `+ ` bullets, `1)` numbers, two trailing spaces or `\` for a line break, and reference links (`[text]` plus a `[text]: url` line, which is not shown). Removing them later would break content; adding them later would change how existing text renders.
+   - An ordered list that starts at another number keeps it (`<ol start="3">`), so "3. 4. 5." doesn't render as 1, 2, 3. 0003 shows `1. ` only.
+   - A link title (`[x](/a "title")`) is dropped, keeping `<a>` to one attribute.
+   - Text outside the subset loses its leading spaces (an indented code block shows as a plain paragraph).
+   - A `richtext` value that isn't a string (question 7: values aren't type-checked) is output like any other value, encoded.
+   - Filters that change rich text return encoded text, including `raw`; `default` on a non-empty value returns it unchanged, so it stays HTML. Writing filtered HTML raw would let `append` and `replace` arguments, which may be data, through unencoded.
+   - Brand slots aren't converted, because they have no field type (question 6); `{{ site.brand.x | markdown }}` works.
+   - Non-ASCII text is written as character references, as everywhere else (question 14).
+   - `maxLength` on `richtext` (not checked yet, question 7) would count the Markdown, not the HTML.
