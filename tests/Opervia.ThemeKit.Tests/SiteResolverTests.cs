@@ -327,6 +327,163 @@ public class SiteResolverTests
         Assert.That(site.Sections["hero"].Fields["nav"]!.ToJsonString(), Is.EqualTo("""[{"label":"A","link":"javascript:x"}]"""), "the site's own value is not changed");
     }
 
+    // Section ids
+
+    private static readonly Dictionary<string, string> HomeTop = new() { ["home-top"] = "hero" };
+
+    private static SiteResolution ResolveWithIds(string siteJson, string? themeDefaults = null, IReadOnlyDictionary<string, string>? ids = null)
+    {
+        using var harness = new RenderHarness();
+        if (themeDefaults is not null)
+        {
+            harness.With("theme.json", RenderHarness.Manifest.Replace("""
+                "defaults": { "hero": { "fields": { "headline": "Theme headline" } } }
+                """.Trim(), $$"""
+                "defaults": { {{themeDefaults}} }
+                """.Trim(), StringComparison.Ordinal));
+        }
+
+        var theme = ThemeLoader.Load(harness.Theme.Root).Theme!;
+        return SiteResolver.Resolve(theme, SiteLoader.Parse(siteJson).Site!, sectionIds: ids ?? HomeTop);
+    }
+
+    private static string Headline(SiteResolution resolution, string key) => resolution.Site.Sections[key].Fields["headline"]!.GetValue<string>();
+
+    [Test]
+    public void The_test_manifest_has_the_defaults_these_tests_replace()
+    {
+        Assert.That(RenderHarness.Manifest, Does.Contain("""
+            "defaults": { "hero": { "fields": { "headline": "Theme headline" } } }
+            """.Trim()));
+    }
+
+    // Each case removes levels from the top: site id, site name, theme id, theme name; the schema default is "Schema headline".
+    [TestCase(true, true, true, true, "site id", TestName = "Ids_resolve_in_order(site id first)")]
+    [TestCase(false, true, true, true, "site name", TestName = "Ids_resolve_in_order(then site name)")]
+    [TestCase(false, false, true, true, "theme id", TestName = "Ids_resolve_in_order(then theme id)")]
+    [TestCase(false, false, false, true, "theme name", TestName = "Ids_resolve_in_order(then theme name)")]
+    [TestCase(false, false, false, false, "Schema headline", TestName = "Ids_resolve_in_order(then the schema default)")]
+    public void Ids_resolve_in_order(bool siteId, bool siteName, bool themeId, bool themeName, string expected)
+    {
+        var site = new List<string>();
+        if (siteId) site.Add(""" "home-top": { "fields": { "headline": "site id" }, "variant": "split" } """);
+        if (siteName) site.Add(""" "hero": { "fields": { "headline": "site name" }, "variant": "full-bleed" } """);
+        var theme = new List<string>();
+        if (themeId) theme.Add(""" "home-top": { "fields": { "headline": "theme id" } } """);
+        if (themeName) theme.Add(""" "hero": { "fields": { "headline": "theme name" } } """);
+
+        var resolution = ResolveWithIds($$"""{ "sections": { {{string.Join(",", site)}} } }""", string.Join(",", theme));
+
+        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Headline(resolution, "home-top"), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void Variant_resolves_in_the_same_order()
+    {
+        var themeOnly = ResolveWithIds("{}", """ "hero": { "variant": "split" }, "home-top": { "variant": "full-bleed" } """);
+        var siteName = ResolveWithIds("""{ "sections": { "hero": { "variant": "split" } } }""", """ "home-top": { "variant": "full-bleed" } """);
+        var siteId = ResolveWithIds("""{ "sections": { "hero": { "variant": "full-bleed" }, "home-top": { "variant": "split" } } }""");
+
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(ResolveWithIds("{}", "").Site.Sections["home-top"].Variant, Is.EqualTo("split"), "first variant");
+            Assert.That(themeOnly.Site.Sections["home-top"].Variant, Is.EqualTo("full-bleed"), "theme id beats theme name");
+            Assert.That(themeOnly.Site.Sections["hero"].Variant, Is.EqualTo("split"), "the component itself ignores id defaults");
+            Assert.That(siteName.Site.Sections["home-top"].Variant, Is.EqualTo("split"), "site name beats theme id");
+            Assert.That(siteId.Site.Sections["home-top"].Variant, Is.EqualTo("split"), "site id beats site name");
+            Assert.That(siteId.Site.Sections["hero"].Variant, Is.EqualTo("full-bleed"));
+        }
+    }
+
+    [Test]
+    public void Levels_merge_one_field_at_a_time()
+    {
+        var resolution = ResolveWithIds("""{ "sections": { "home-top": { "fields": { "headline": "site id" } }, "hero": { "fields": { "cta": "site name" } } } }""");
+
+        Assert.That(Headline(resolution, "home-top"), Is.EqualTo("site id"));
+        Assert.That(resolution.Site.Sections["home-top"].Fields["cta"]!.GetValue<string>(), Is.EqualTo("site name"));
+        Assert.That(Headline(resolution, "hero"), Is.EqualTo("Theme headline"), "the id's values don't reach the component's own entry");
+    }
+
+    [Test]
+    public void Each_id_is_resolved_on_its_own()
+    {
+        var ids = new Dictionary<string, string> { ["home-top"] = "hero", ["home-bottom"] = "hero" };
+        var resolution = ResolveWithIds("""{ "sections": { "home-top": { "fields": { "headline": "top" } } } }""", ids: ids);
+
+        Assert.That(Headline(resolution, "home-top"), Is.EqualTo("top"));
+        Assert.That(Headline(resolution, "home-bottom"), Is.EqualTo("Theme headline"));
+        Assert.That(resolution.Site.Sections["home-top"].Fields["headline"], Is.Not.SameAs(resolution.Site.Sections["hero"].Fields["headline"]));
+    }
+
+    [Test]
+    public void Site_unknown_section_accepts_ids()
+    {
+        var resolution = ResolveWithIds("""{ "sections": { "home-top": { }, "home-bottom": { } } }""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownSection) }));
+        Assert.That(Messages(resolution)[0], Does.StartWith("sections.home-bottom: ").And.Contain("component or section id"));
+    }
+
+    [Test]
+    public void Without_section_ids_an_id_is_an_unknown_section()
+    {
+        var resolution = ResolveWithIds("""{ "sections": { "home-top": { } } }""", ids: new Dictionary<string, string>());
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownSection) }));
+    }
+
+    [Test]
+    public void An_id_for_a_component_that_does_not_exist_is_ignored()
+    {
+        // A host may pass ids from an older compile; the renderer then has no such component anyway.
+        var resolution = ResolveWithIds("""{ "sections": { "old": { } } }""", ids: new Dictionary<string, string> { ["old"] = "gone" });
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownSection) }));
+        Assert.That(resolution.Site.Sections.ContainsKey("old"), Is.False);
+    }
+
+    [Test]
+    public void A_bad_site_id_value_falls_back_to_the_site_name_value()
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithLink);
+        var theme = ThemeLoader.Load(harness.Theme.Root).Theme!;
+        var site = SiteLoader.Parse("""
+            { "sections": {
+                "home-top": { "variant": "nope", "fields": { "cta_link": "javascript:alert(1)" } },
+                "hero": { "fields": { "cta_link": "/from-site-name" } } } }
+            """).Site!;
+
+        var resolution = SiteResolver.Resolve(theme, site, sectionIds: HomeTop);
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownVariant), ("site.json", ProblemCodes.SiteInvalidLink) }));
+        Assert.That(Messages(resolution), Has.All.StartWith("sections.home-top."));
+        Assert.That(resolution.Site.Sections["home-top"].Fields["cta_link"]!.GetValue<string>(), Is.EqualTo("/from-site-name"));
+        Assert.That(resolution.Site.Sections["home-top"].Variant, Is.EqualTo("split"));
+    }
+
+    [Test]
+    public void A_problem_in_a_shared_entry_is_reported_once()
+    {
+        using var harness = new RenderHarness().With("components/hero/hero.schema.json", HeroWithLink);
+        var theme = ThemeLoader.Load(harness.Theme.Root).Theme!;
+        var site = SiteLoader.Parse("""{ "sections": { "hero": { "fields": { "cta_link": "javascript:alert(1)" } } } }""").Site!;
+        var ids = new Dictionary<string, string> { ["a"] = "hero", ["b"] = "hero" };
+
+        var resolution = SiteResolver.Resolve(theme, site, sectionIds: ids);
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteInvalidLink) }));
+        Assert.That(resolution.Site.Sections["a"].Fields["cta_link"]!.GetValue<string>(), Is.EqualTo("/inventory"));
+    }
+
+    [Test]
+    public void An_invalid_theme_id_variant_is_skipped()
+    {
+        // Reported when the theme is compiled (defaults.unknown_variant); resolution just moves on.
+        var resolution = ResolveWithIds("{}", """ "hero": { "variant": "full-bleed" }, "home-top": { "variant": "nope" } """);
+        Assert.That(resolution.Site.Sections["home-top"].Variant, Is.EqualTo("full-bleed"));
+    }
+
     [Test]
     public void Resolved_values_are_copies_of_the_site_values()
     {

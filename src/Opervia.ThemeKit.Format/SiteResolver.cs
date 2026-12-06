@@ -4,19 +4,27 @@ namespace Opervia.ThemeKit.Format;
 
 /// <summary>
 /// Single-site resolution (spec §5.6), the only resolution logic in this repo:
-/// for each section, site value → theme <c>defaults</c> → schema default;
-/// variant: site → theme default → first variant; tokens: site → theme default.
+/// for each section field, and its variant, site <c>sections.&lt;id&gt;</c> → site <c>sections.&lt;name&gt;</c> →
+/// theme <c>defaults.&lt;id&gt;</c> → theme <c>defaults.&lt;name&gt;</c> → schema default (first variant); without an
+/// id, the same without the id steps. Tokens: site → theme default.
 /// A site value that fails a check is reported and replaced by the next value in that order.
 /// </summary>
 public static class SiteResolver
 {
+    private static readonly IReadOnlyDictionary<string, string> NoSectionIds = new Dictionary<string, string>();
+
     /// <param name="sitePath">Path used in problems, e.g. the site file's name.</param>
-    public static SiteResolution Resolve(Theme theme, SiteConfig site, string sitePath = SiteLoader.DefaultFileName)
+    /// <param name="sectionIds">
+    /// The section ids the theme's templates use, each with the component it places (<c>ThemeRenderer.SectionIds</c>).
+    /// Each is resolved as its own entry in <see cref="ResolvedSite.Sections"/>, and may be a key in the site's
+    /// <c>sections</c>. Without them, only component names are.
+    /// </param>
+    public static SiteResolution Resolve(Theme theme, SiteConfig site, string sitePath = SiteLoader.DefaultFileName, IReadOnlyDictionary<string, string>? sectionIds = null)
     {
         var problems = new List<Problem>();
         var tokens = ResolveTokens(theme.Manifest, site, sitePath, problems);
         var brand = ResolveBrand(theme.Manifest, site, sitePath, problems);
-        var sections = ResolveSections(theme, site, sitePath, problems);
+        var sections = ResolveSections(theme, site, sectionIds ?? NoSectionIds, sitePath, problems);
         return new SiteResolution(new ResolvedSite(tokens, brand, sections), problems);
     }
 
@@ -66,84 +74,122 @@ public static class SiteResolver
         return site.Brand.ToDictionary(pair => pair.Key, pair => pair.Value?.DeepClone(), StringComparer.Ordinal);
     }
 
-    private static Dictionary<string, ResolvedSection> ResolveSections(Theme theme, SiteConfig site, string sitePath, List<Problem> problems)
+    /// <summary>One level of the resolution order: a variant (null when it gives none) and field values.</summary>
+    private sealed record Layer(string? Variant, IReadOnlyDictionary<string, JsonNode?> Fields);
+
+    private static readonly Layer EmptyLayer = new(null, new Dictionary<string, JsonNode?>());
+
+    private static Dictionary<string, ResolvedSection> ResolveSections(Theme theme, SiteConfig site, IReadOnlyDictionary<string, string> sectionIds, string sitePath, List<Problem> problems)
     {
-        foreach (var name in site.Sections.Keys)
+        // Check each site entry once, so a problem is reported once however many placements use it.
+        var siteLayers = new Dictionary<string, Layer>(StringComparer.Ordinal);
+        foreach (var (key, values) in site.Sections)
         {
-            if (!theme.Components.ContainsKey(name))
+            var component = theme.Components.ContainsKey(key) ? key : sectionIds.GetValueOrDefault(key);
+            if (component is null || !theme.Components.ContainsKey(component))
             {
-                Add(problems, sitePath, ProblemCodes.SiteUnknownSection, $"sections.{name}: the theme has no component \"{name}\".");
+                Add(problems, sitePath, ProblemCodes.SiteUnknownSection, $"sections.{key}: the theme has no component or section id \"{key}\".");
+            }
+            else if (theme.Components[component].Schema is { Variants.Count: > 0 } schema)
+            {
+                siteLayers[key] = CheckSiteValues(key, component, schema, values, sitePath, problems);
             }
         }
+
+        Layer Site(string key) => siteLayers.GetValueOrDefault(key) ?? EmptyLayer;
+
+        // Theme defaults are the theme author's; a variant they don't have is reported when the theme is checked.
+        Layer Theme(string key, ComponentSchema schema) => theme.Manifest.Defaults.TryGetValue(key, out var values)
+            ? new Layer(values.Variant is { } v && schema.Variants.Contains(v) ? v : null, values.Fields)
+            : EmptyLayer;
 
         var sections = new Dictionary<string, ResolvedSection>(StringComparer.Ordinal);
         foreach (var (name, component) in theme.Components)
         {
-            if (component.Schema is not { Variants.Count: > 0 } schema)
+            if (component.Schema is { Variants.Count: > 0 } schema) // Otherwise reported by the validator.
             {
-                continue; // Reported by the validator (component.missing_schema / missing_variants).
+                sections[name] = Merge(schema, [Theme(name, schema), Site(name)]);
             }
+        }
 
-            site.Sections.TryGetValue(name, out var siteValues);
-            theme.Manifest.Defaults.TryGetValue(name, out var themeValues);
-
-            var variant = schema.Variants[0];
-            if (themeValues?.Variant is { } themeVariant && schema.Variants.Contains(themeVariant))
+        foreach (var (id, name) in sectionIds)
+        {
+            if (theme.Components.GetValueOrDefault(name)?.Schema is { Variants.Count: > 0 } schema)
             {
-                variant = themeVariant;
+                sections[id] = Merge(schema, [Theme(name, schema), Theme(id, schema), Site(name), Site(id)]);
             }
-
-            if (siteValues?.Variant is { } siteVariant)
-            {
-                if (schema.Variants.Contains(siteVariant))
-                {
-                    variant = siteVariant;
-                }
-                else
-                {
-                    Add(problems, sitePath, ProblemCodes.SiteUnknownVariant, $"sections.{name}.variant: component \"{name}\" has no variant \"{siteVariant}\"; using \"{variant}\".");
-                }
-            }
-
-            var fields = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
-            foreach (var (fieldName, field) in schema.Fields)
-            {
-                if (field.Default is not null)
-                {
-                    fields[fieldName] = field.Default.DeepClone();
-                }
-            }
-
-            foreach (var layer in new[] { themeValues, siteValues })
-            {
-                foreach (var (fieldName, value) in layer?.Fields ?? new Dictionary<string, JsonNode?>())
-                {
-                    if (layer != siteValues || !schema.Fields.TryGetValue(fieldName, out var field))
-                    {
-                        fields[fieldName] = value?.DeepClone();
-                    }
-                    else if (field.Type == "link" && !IsSafeLink(value))
-                    {
-                        Add(problems, sitePath, ProblemCodes.SiteInvalidLink, $"sections.{name}.fields.{fieldName}: links must be relative or use http, https, mailto or tel, found {value?.ToJsonString() ?? "null"}; using the theme's value.");
-                    }
-                    else if (field.Type == "list")
-                    {
-                        if (ResolveList($"sections.{name}.fields.{fieldName}", field, value, sitePath, problems) is { } list)
-                        {
-                            fields[fieldName] = list;
-                        }
-                    }
-                    else
-                    {
-                        fields[fieldName] = value?.DeepClone();
-                    }
-                }
-            }
-
-            sections[name] = new ResolvedSection(variant, fields);
         }
 
         return sections;
+    }
+
+    /// <summary>The schema's defaults, then each layer from lowest to highest; a later layer's value wins.</summary>
+    private static ResolvedSection Merge(ComponentSchema schema, Layer[] layers)
+    {
+        var variant = schema.Variants[0];
+        var fields = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+        foreach (var (fieldName, field) in schema.Fields)
+        {
+            if (field.Default is not null)
+            {
+                fields[fieldName] = field.Default.DeepClone();
+            }
+        }
+
+        foreach (var layer in layers)
+        {
+            variant = layer.Variant ?? variant;
+            foreach (var (fieldName, value) in layer.Fields)
+            {
+                fields[fieldName] = value?.DeepClone();
+            }
+        }
+
+        return new ResolvedSection(variant, fields);
+    }
+
+    /// <summary>A site entry's values with every value that fails a check reported and left out.</summary>
+    /// <param name="key">The entry's key in <c>sections</c>: a component name or a section id.</param>
+    private static Layer CheckSiteValues(string key, string component, ComponentSchema schema, SectionValues values, string sitePath, List<Problem> problems)
+    {
+        string? variant = null;
+        if (values.Variant is { } siteVariant)
+        {
+            if (schema.Variants.Contains(siteVariant))
+            {
+                variant = siteVariant;
+            }
+            else
+            {
+                Add(problems, sitePath, ProblemCodes.SiteUnknownVariant, $"sections.{key}.variant: component \"{component}\" has no variant \"{siteVariant}\"; using the next variant in the resolution order.");
+            }
+        }
+
+        var fields = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+        foreach (var (fieldName, value) in values.Fields)
+        {
+            if (!schema.Fields.TryGetValue(fieldName, out var field))
+            {
+                fields[fieldName] = value?.DeepClone();
+            }
+            else if (field.Type == "link" && !IsSafeLink(value))
+            {
+                Add(problems, sitePath, ProblemCodes.SiteInvalidLink, $"sections.{key}.fields.{fieldName}: links must be relative or use http, https, mailto or tel, found {value?.ToJsonString() ?? "null"}; using the next value in the resolution order.");
+            }
+            else if (field.Type == "list")
+            {
+                if (ResolveList($"sections.{key}.fields.{fieldName}", field, value, sitePath, problems) is { } list)
+                {
+                    fields[fieldName] = list;
+                }
+            }
+            else
+            {
+                fields[fieldName] = value?.DeepClone();
+            }
+        }
+
+        return new Layer(variant, fields);
     }
 
     /// <summary>
@@ -154,7 +200,7 @@ public static class SiteResolver
     {
         if (value is not JsonArray items)
         {
-            Add(problems, sitePath, ProblemCodes.SiteInvalidList, $"{where}: a list must be an array of objects, found {Kind(value)}; using the theme's value.");
+            Add(problems, sitePath, ProblemCodes.SiteInvalidList, $"{where}: a list must be an array of objects, found {Kind(value)}; using the next value in the resolution order.");
             return null;
         }
 
@@ -162,7 +208,7 @@ public static class SiteResolver
         {
             if (items[i] is not JsonObject)
             {
-                Add(problems, sitePath, ProblemCodes.SiteInvalidList, $"{where}[{i}]: a list item must be an object, found {Kind(items[i])}; using the theme's value.");
+                Add(problems, sitePath, ProblemCodes.SiteInvalidList, $"{where}[{i}]: a list item must be an object, found {Kind(items[i])}; using the next value in the resolution order.");
                 return null;
             }
         }

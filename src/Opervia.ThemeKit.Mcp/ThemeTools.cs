@@ -73,7 +73,7 @@ internal sealed class ThemeTools(ThemeFolder folder)
             siteConfig = loaded.Site;
         }
 
-        var resolution = SiteResolver.Resolve(check.Theme!, siteConfig, siteFile is null ? SiteLoader.DefaultFileName : folder.Relative(siteFile));
+        var resolution = SiteResolver.Resolve(check.Theme!, siteConfig, siteFile is null ? SiteLoader.DefaultFileName : folder.Relative(siteFile), renderer.SectionIds);
         problems.AddRange(resolution.Problems);
 
         var dataObject = new JsonObject();

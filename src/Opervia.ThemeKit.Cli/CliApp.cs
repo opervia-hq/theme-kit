@@ -153,7 +153,7 @@ internal static class CliApp
             sitePath = Path.GetFileName(siteFile);
         }
 
-        var resolution = SiteResolver.Resolve(check.Theme!, site, sitePath);
+        var resolution = SiteResolver.Resolve(check.Theme!, site, sitePath, renderer.SectionIds);
         siteProblems.AddRange(resolution.Problems);
 
         var data = new JsonObject();

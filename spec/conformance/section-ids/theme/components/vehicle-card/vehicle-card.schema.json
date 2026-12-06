@@ -1,0 +1,7 @@
+{
+  "name": "vehicle-card",
+  "variants": ["compact", "wide"],
+  "fields": {
+    "badge": { "type": "text", "default": "New arrival" }
+  }
+}

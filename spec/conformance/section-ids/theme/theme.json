@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "name": "conformance-section-ids",
+  "version": "1.0.0",
+  "defaults": {
+    "promo": { "fields": { "headline": "Theme promo" } },
+    "home-promo": { "variant": "strip", "fields": { "headline": "Theme home promo" } },
+    "featured": { "fields": { "badge": "Featured (theme)" } }
+  }
+}

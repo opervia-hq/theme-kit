@@ -44,8 +44,44 @@ public class TemplateEngineTests
     {
         var analysis = Engine.Analyze(Compile("{% section 'hero' %}\n{% for r in records %}\n  {% render 'card', record: r %}{% section \"cta\" %}\n{% endfor %}", firstLine: 4));
 
-        Assert.That(analysis.Sections, Is.EqualTo(new[] { new TemplateReference("hero", 4), new TemplateReference("cta", 6) }));
+        Assert.That(analysis.Sections.Select(s => (s.Name, s.Line)), Is.EqualTo(new[] { ("hero", (int?)4), ("cta", 6) }));
         Assert.That(analysis.Snippets, Is.EqualTo(new[] { new TemplateReference("card", 6) }));
+    }
+
+    private static string[] SectionsOf(string text) => Engine.Analyze(Compile(text)).Sections
+        .Select(s => $"{s.Name ?? "(computed)"}|{s.Id ?? "-"}|{string.Join(",", s.Arguments)}").ToArray();
+
+    [TestCase("{% section 'hero' %}", "hero|-|", TestName = "Analyze_reads_section_arguments(none)")]
+    [TestCase("{% section 'hero', id: 'home-latest' %}", "hero|home-latest|id", TestName = "Analyze_reads_section_arguments(id)")]
+    [TestCase("{% section \"hero\", vehicle: v, count: 3 %}", "hero|-|vehicle,count", TestName = "Analyze_reads_section_arguments(data)")]
+    [TestCase("{% section 'hero', vehicle: v, id: \"a-1\" %}", "hero|a-1|vehicle,id", TestName = "Analyze_reads_section_arguments(data and id)")]
+    [TestCase("{% section 'hero',id:'x',fields:f %}", "hero|x|id,fields", TestName = "Analyze_reads_section_arguments(no spaces)")]
+    [TestCase("{% section 'hero', id: page_id %}", "hero|-|id", TestName = "Analyze_reads_section_arguments(computed id)")]
+    [TestCase("{% section name, id: 'x' %}", "(computed)|x|id", TestName = "Analyze_reads_section_arguments(computed name)")]
+    [TestCase("{% section 'hero', id: 'a', id: 'b' %}", "hero|b|id,id", TestName = "Analyze_reads_section_arguments(last id wins)")]
+    public void Analyze_reads_section_arguments(string text, string expected)
+    {
+        Assert.That(SectionsOf(text), Is.EqualTo(new[] { expected }));
+    }
+
+    [Test]
+    public void Analyze_lists_variables_read_by_section_arguments()
+    {
+        var analysis = Engine.Analyze(Compile("{% section 'hero', vehicle: record.model, price: fields.price %}"));
+        Assert.That(analysis.Variables, Is.EqualTo(new[] { "fields.price", "record.model" }));
+    }
+
+    [TestCase("{% section 'hero' junk %}", TestName = "Section_tag_syntax_errors(word after the name)")]
+    [TestCase("{% section 'hero', %}", TestName = "Section_tag_syntax_errors(trailing comma)")]
+    [TestCase("{% section 'hero', id %}", TestName = "Section_tag_syntax_errors(argument without a value)")]
+    [TestCase("{% section 'hero', id: %}", TestName = "Section_tag_syntax_errors(empty value)")]
+    [TestCase("{% section 'hero' id: 'x' %}", TestName = "Section_tag_syntax_errors(missing comma)")]
+    [TestCase("{% section 'hero', vehicle: v | upcase %}", TestName = "Section_tag_syntax_errors(filter on an argument)")]
+    [TestCase("{% section %}", TestName = "Section_tag_syntax_errors(no name)")]
+    public void Section_tag_syntax_errors(string text)
+    {
+        var result = Engine.Compile(new TemplateSource("layouts/t.liquid", text));
+        Assert.That(result.Problems.Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.TemplateParseError }));
     }
 
     [Test]
@@ -173,9 +209,9 @@ public class TemplateEngineTests
     }
 
     [Test]
-    public void Analyze_skips_sections_with_computed_names()
+    public void Analyze_lists_sections_with_computed_names_without_a_name()
     {
-        Assert.That(Engine.Analyze(Compile("{% section name %}")).Sections, Is.Empty);
+        Assert.That(SectionsOf("{% section name %}"), Is.EqualTo(new[] { "(computed)|-|" }));
     }
 
     // Render
@@ -199,6 +235,44 @@ public class TemplateEngineTests
     {
         var engine = new EngineHarness().WithSection("hero", "{{ fields.h }}", fields: new JsonObject { ["h"] = "x" });
         Assert.That(await engine.RenderHtmlAsync("{% section 'hero' %}{% section 'hero' %}"), Is.EqualTo("xx"));
+    }
+
+    [Test]
+    public async Task Section_data_arguments_are_evaluated_where_the_tag_is()
+    {
+        var engine = new EngineHarness().WithSection("card", "[{{ vehicle.model }}|{{ n }}|{{ label }}|{{ outer }}]");
+        var model = new JsonObject { ["records"] = new JsonArray(new JsonObject { ["model"] = "SUV" }, new JsonObject { ["model"] = "Sedan" }) };
+
+        var html = await engine.RenderHtmlAsync("{% assign label = 'Hi' %}{% assign outer = 'x' %}{% for r in records %}{% section 'card', vehicle: r, n: forloop.index, label: label %}{% endfor %}", model);
+
+        Assert.That(html, Is.EqualTo("[SUV|1|Hi|][Sedan|2|Hi|]"), "arguments are seen; the caller's other variables are not");
+    }
+
+    [Test]
+    public async Task Section_arguments_do_not_leak_out_of_the_section()
+    {
+        var engine = new EngineHarness().WithSection("card", "{{ v }}");
+        Assert.That(await engine.RenderHtmlAsync("{% section 'card', v: 'in' %}[{{ v }}]"), Is.EqualTo("in[]"));
+    }
+
+    [Test]
+    public async Task Section_id_chooses_the_ids_content_and_is_not_a_variable()
+    {
+        var engine = new EngineHarness()
+            .WithSection("hero", "{{ fields.h }}{{ id }}", fields: new JsonObject { ["h"] = "component" })
+            .WithSection("hero", "{{ fields.h }}{{ id }}", fields: new JsonObject { ["h"] = "placed" }, id: "home-top");
+
+        var html = await engine.RenderHtmlAsync("{% assign which = 'home-top' %}[{% section 'hero' %}][{% section 'hero', id: 'home-top' %}][{% section 'hero', id: which %}][{% section 'hero', id: 'other' %}]");
+
+        Assert.That(html, Is.EqualTo("[component][placed][placed][component]"));
+    }
+
+    [Test]
+    public async Task Variant_and_fields_win_over_arguments_of_the_same_name()
+    {
+        // Compiling refuses these names (layout.reserved_section_argument); the engine still never lets them replace the section's own.
+        var engine = new EngineHarness().WithSection("hero", "{{ variant }}|{{ fields.h }}", variant: "split", fields: new JsonObject { ["h"] = "real" });
+        Assert.That(await engine.RenderHtmlAsync("{% section 'hero', variant: 'fake', fields: 'fake' %}"), Is.EqualTo("split|real"));
     }
 
     [Test]
@@ -246,7 +320,7 @@ public class TemplateEngineTests
     {
         var engine = new EngineHarness();
         var template = engine.Compile("a{% section 'hero' %}b");
-        var request = new TemplateRenderRequest(template, new JsonObject(), engine.Partials, _ => throw new InvalidCastException("boom"), "");
+        var request = new TemplateRenderRequest(template, new JsonObject(), engine.Partials, (_, _) => throw new InvalidCastException("boom"), "");
 
         var result = await engine.Engine.RenderAsync(request);
 
@@ -268,7 +342,7 @@ public class TemplateEngineTests
     public void A_template_from_another_engine_instance_is_accepted_but_a_foreign_one_is_not()
     {
         var template = TemplateEngine.Create().Compile(new TemplateSource("layouts/t.liquid", "{{ 1 }}")).Template!;
-        var request = new TemplateRenderRequest(new ForeignTemplate(), new JsonObject(), new Dictionary<string, ICompiledTemplate>(), _ => null, "");
+        var request = new TemplateRenderRequest(new ForeignTemplate(), new JsonObject(), new Dictionary<string, ICompiledTemplate>(), (_, _) => null, "");
 
         Assert.That(async () => (await Engine.RenderAsync(request with { Template = template })).Html, Is.EqualTo("1"));
         Assert.That(() => Engine.RenderAsync(request), Throws.ArgumentException);

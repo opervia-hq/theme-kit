@@ -34,18 +34,25 @@ internal sealed class EngineHarness(ITemplateEngine engine)
         return this;
     }
 
-    public EngineHarness WithSection(string name, string text, string variant = "default", JsonObject? fields = null)
+    /// <param name="id">The placement id this content is for; null for the component's own content.</param>
+    public EngineHarness WithSection(string name, string text, string variant = "default", JsonObject? fields = null, string? id = null)
     {
-        Sections[name] = new SectionContent(Compile(text, $"components/{name}/{name}.liquid"), variant, fields ?? new JsonObject());
+        Sections[Key(name, id)] = new SectionContent(Compile(text, $"components/{name}/{name}.liquid"), variant, fields ?? new JsonObject());
         return this;
     }
+
+    /// <summary>The content for an id when there is some, otherwise the component's, as <c>ThemeRenderer</c> does.</summary>
+    private SectionContent? Section(string name, string? id) =>
+        (id is null ? null : Sections.GetValueOrDefault(Key(name, id))) ?? Sections.GetValueOrDefault(name);
+
+    private static string Key(string name, string? id) => id is null ? name : $"{name}#{id}";
 
     public Task<RenderResult> RenderAsync(string text, JsonObject? model = null, CancellationToken cancellationToken = default) =>
         RenderAsync(Compile(text), model, cancellationToken);
 
     public Task<RenderResult> RenderAsync(ICompiledTemplate template, JsonObject? model = null, CancellationToken cancellationToken = default) =>
         Engine.RenderAsync(
-            new TemplateRenderRequest(template, model ?? new JsonObject(), Partials, name => Sections.GetValueOrDefault(name), Styles, SiteUrl),
+            new TemplateRenderRequest(template, model ?? new JsonObject(), Partials, Section, Styles, SiteUrl),
             cancellationToken);
 
     public async Task<string> RenderHtmlAsync(string text, JsonObject? model = null)

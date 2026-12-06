@@ -46,7 +46,7 @@ public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnl
 /// <summary>
 /// What a template uses, ignoring content inside <c>{% comment %}</c> and <c>{% raw %}</c>.
 /// </summary>
-/// <param name="Sections">Each <c>{% section "name" %}</c> with a literal name, in source order.</param>
+/// <param name="Sections">Each <c>{% section %}</c> tag, in source order.</param>
 /// <param name="Snippets">Each <c>{% render "name" %}</c>, in source order.</param>
 /// <param name="Variables">
 /// Distinct paths read under <c>fields</c>, <c>record</c> and <c>site.tokens</c>, sorted, e.g. <c>fields.headline</c>,
@@ -56,7 +56,7 @@ public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnl
 /// Each <c>{{ … }}</c> output written where HTML gives it special meaning (see <see cref="OutputPlacement"/>), in source order.
 /// </param>
 public sealed record TemplateAnalysis(
-    IReadOnlyList<TemplateReference> Sections,
+    IReadOnlyList<SectionReference> Sections,
     IReadOnlyList<TemplateReference> Snippets,
     IReadOnlyList<string> Variables,
     IReadOnlyList<PlacedOutput> PlacedOutputs);
@@ -91,10 +91,20 @@ public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, 
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
 public sealed record TemplateReference(string Name, int? Line);
 
+/// <summary>A <c>{% section "name", id: "home-latest", vehicle: v %}</c> tag.</summary>
+/// <param name="Name">The component name when it is written as a quoted string, or null when it is computed.</param>
+/// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
+/// <param name="Arguments">The argument names, in source order, <c>id</c> included, e.g. <c>["id", "vehicle"]</c>.</param>
+/// <param name="Id">The <c>id</c> argument when it is a quoted string; null when there is none or it is computed.</param>
+public sealed record SectionReference(string? Name, int? Line, IReadOnlyList<string> Arguments, string? Id = null);
+
 /// <summary>Everything one render needs. The engine reads nothing else.</summary>
 /// <param name="Model">The template's variables; untrusted data, only JSON (AGENTS.md §6.5).</param>
 /// <param name="Partials">Templates <c>{% render "name" %}</c> may use, keyed by name, e.g. <c>card</c> or <c>components/hero</c>.</param>
-/// <param name="Sections">Looks up <c>{% section "name" %}</c>; null means there is no such section.</param>
+/// <param name="Sections">
+/// Looks up <c>{% section "name" %}</c> by component name and placement id (null without one); null means there is
+/// no such section.
+/// </param>
 /// <param name="Styles">The markup <c>{% theme_styles %}</c> writes, already validated; written as is.</param>
 /// <param name="SiteUrl">
 /// The origin <c>absolute_url</c> puts before a path, e.g. <c>https://www.example.com</c>, already validated;
@@ -104,11 +114,14 @@ public sealed record TemplateRenderRequest(
     ICompiledTemplate Template,
     JsonObject Model,
     IReadOnlyDictionary<string, ICompiledTemplate> Partials,
-    Func<string, SectionContent?> Sections,
+    Func<string, string?, SectionContent?> Sections,
     string Styles,
     string? SiteUrl = null);
 
-/// <summary>A section's template and resolved values, rendered in a scope that adds <c>variant</c> and <c>fields</c>.</summary>
+/// <summary>
+/// A section's template and resolved values, rendered in a scope that adds <c>variant</c>, <c>fields</c> and the
+/// tag's data arguments (evaluated where the tag is), but not <c>id</c>.
+/// </summary>
 public sealed record SectionContent(ICompiledTemplate Template, string Variant, JsonObject Fields);
 
 /// <summary>Rendered HTML, or the problems that stopped the render.</summary>

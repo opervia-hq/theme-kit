@@ -169,6 +169,22 @@ public class DevServerTests
     }
 
     [Test]
+    public async Task Site_values_keyed_by_a_section_id_are_used()
+    {
+        await using var server = await DevServerProcess.StartAsync(theme);
+        Edit("layouts/home.liquid", "{% section 'hero' %}|{% section 'hero', id: 'home-top' %}");
+        Edit("site.json", """
+            { "brand": { "logo": { "url": "/assets/logo.svg", "alt": "Example Motors" } },
+              "sections": { "home-top": { "fields": { "headline": "Top of home" } } } }
+            """);
+
+        var (status, body, _) = await server.GetAsync("/");
+
+        Assert.That(status, Is.EqualTo(HttpStatusCode.OK), body);
+        Assert.That(body, Does.Contain("<h1>Top of home</h1>").And.Not.Contain("<h1>Spring sale</h1>"));
+    }
+
+    [Test]
     public async Task Site_warnings_render_the_page_and_are_printed_to_the_console()
     {
         await using var server = await DevServerProcess.StartAsync(theme);

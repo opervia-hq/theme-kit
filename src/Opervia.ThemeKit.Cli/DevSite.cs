@@ -111,7 +111,7 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
             sitePath = Path.GetFileName(siteInput);
         }
 
-        var resolution = SiteResolver.Resolve(theme, site, sitePath);
+        var resolution = SiteResolver.Resolve(theme, site, sitePath, renderer.SectionIds);
         problems.AddRange(resolution.Problems);
 
         var data = new JsonObject();
