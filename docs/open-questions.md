@@ -98,3 +98,11 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
    - Brand slots aren't converted, because they have no field type (question 6); `{{ site.brand.x | markdown }}` works.
    - Non-ASCII text is written as character references, as everywhere else (question 14).
    - `maxLength` on `richtext` (not checked yet, question 7) would count the Markdown, not the HTML.
+46. **Font details 0003 left open.** Chosen, each the simplest backward-compatible option:
+   - A file's `weight` (1–1000, default 400) and `style` (`normal` or `italic`, default `normal`) are checked, and a bad one is `token.invalid_font_option`, the code 0003 gives for a bad option object, rather than a third new code. Variable-font weight ranges (`"100 900"`) aren't supported; a range could be added later as a string form.
+   - A font path must match a file in `assets/` exactly, letter case included, and end in `.woff2` in lower case. That keeps a theme that validates on Windows valid on Linux, and makes "leads outside `assets/`" impossible by construction: only paths the loader listed under `assets/` can match.
+   - A `choice` option written as an object, even `{ "name": "compact" }`, is `token.invalid_option`. 0003 allows objects for fonts only; allowing them for `choice` later is backward compatible.
+   - String options and `font` tokens without `options` are now written quoted with a fallback (`"Inter",sans-serif`), as 0003 says, so a value with a comma (`Inter, Arial`) becomes one quoted family name instead of a list. Commas are still accepted (question 4); a theme that wants a second family uses an option object's `fallback`, or writes it after `var(--font-…)` in its CSS.
+   - The same `@font-face` rule needed by two tokens is written once. Two options with the same name: the first one counts.
+   - A font file named in an option that no site chooses is still checked, so every option in `theme.json` stays usable.
+   - The renderer checks the chosen option's files again when it writes styles (like token values, AGENTS.md §6.6), so a host that compiles a theme without validating it gets `render.error` instead of a broken `@font-face`.

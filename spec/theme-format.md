@@ -58,7 +58,7 @@ A **token** is a named design value that becomes a CSS custom property (`color.p
 |---|---|
 | `type` | Required: `color`, `length`, `font` or `choice` (see [Token values](#token-values)). |
 | `default` | Required. A valid value for the type, and one of `options` when there are options. |
-| `options` | Required for `choice`, optional for `font`: the values a site may choose from. |
+| `options` | Required for `choice`, optional for `font`: the values a site may choose from. Strings; a `font` option may also be an object with its own font files (see [Fonts](#fonts)). |
 
 A **brand slot** is something every site supplies itself, such as its logo:
 
@@ -168,12 +168,51 @@ If present, `data` must have:
 |---|---|
 | `color` | `#rgb`, `#rrggbb` or `#rrggbbaa` (hex digits, either case) |
 | `length` | A non-negative number followed by `px`, `rem`, `em` or `%`, e.g. `8px`, `1.5rem`. `0` needs a unit. |
-| `font` | Letters, digits, spaces, commas, hyphens and underscores, e.g. `Open Sans`. If `options` is given, the value must be one of them. |
+| `font` | Letters, digits, spaces, commas, hyphens and underscores, e.g. `Open Sans`: one font's name, written quoted with its fallback (see [Fonts](#fonts)). If `options` is given, the value must be the name of one of them. |
 | `choice` | Same characters as `font`, and must be one of `options`. |
 
 Token names use lowercase letters and digits in parts separated by single dots or hyphens (`color.primary`, `space-2`). Every token needs a `default`.
 
 Token values are written into a `<style>` element, so these rules are allow-lists: anything else is rejected rather than escaped.
+
+### Fonts
+
+Fonts are self-hosted: a theme ships its font files in `assets/`, and no external font service is used. A `font` token's option may be a string, or an object that names the font and lists its files:
+
+```json
+"font.heading": {
+  "type": "font",
+  "default": "Oswald",
+  "options": [
+    { "name": "Oswald", "fallback": "sans-serif",
+      "files": [ { "path": "fonts/oswald-400.woff2", "weight": 400 },
+                 { "path": "fonts/oswald-700.woff2", "weight": 700, "style": "normal" } ] },
+    { "name": "Merriweather", "fallback": "serif", "files": [ { "path": "fonts/merriweather-400.woff2" } ] },
+    "Inter"
+  ]
+}
+```
+
+| Key | Rule |
+|---|---|
+| `name` | Required. The option's value: what the token's `default` and a site's value name. Same characters as a string option. |
+| `fallback` | Optional: `serif`, `sans-serif` or `monospace`, the generic family used until the file loads or if it can't. Default `sans-serif`. |
+| `files` | Optional. One entry per file. |
+| `path` | Required in each file: a `.woff2` file in `assets/`, relative to it (`fonts/oswald-700.woff2`, not `assets/fonts/…` or `/fonts/…`), exactly as named on disk. |
+| `weight` | Optional, in each file: a number from 1 to 1000. Default `400`. |
+| `style` | Optional, in each file: `normal` or `italic`. Default `normal`. |
+
+`choice` options are strings only.
+
+`{% theme_styles %}` writes one `@font-face` rule for each file of the **chosen** option of each `font` token, with `font-display: swap`, and the custom property as the quoted name followed by its fallback:
+
+```html
+<style>@font-face{font-family:"Oswald";src:url("/assets/fonts/oswald-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Oswald";src:url("/assets/fonts/oswald-700.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+:root{--font-heading:"Oswald",sans-serif;}</style>
+```
+
+Options that weren't chosen add nothing. A string option, or a `font` token without `options`, is written the same way with the `sans-serif` fallback and no `@font-face`: `--font-heading:"Inter",sans-serif;`. Use the property on its own, `font-family: var(--font-heading);`. A rule that another token already wrote (the same font chosen twice) is written once.
 
 ## Site values
 
@@ -234,7 +273,7 @@ Templates use standard Liquid: `if`, `unless`, `case`, `for`, `assign`, `capture
 | Tag | Output |
 |---|---|
 | `{% section "name" %}` | Renders component `name`. Inside it, `variant` and `fields` hold the section's resolved values. Like `{% render %}`, it sees `site`, `records` and `record`, but not variables the layout created with `assign` or `capture`. Takes an optional `id` and data arguments: see [Section ids and arguments](#section-ids-and-arguments). |
-| `{% theme_styles %}` | `<style>:root{--color-primary:#0055AA;…}</style>`, one custom property per token in `theme.json` order (`color.primary` → `--color-primary`), then `<link rel="stylesheet" href="/assets/theme.css">` on a new line if the theme has `assets/theme.css`. |
+| `{% theme_styles %}` | `<style>:root{--color-primary:#0055AA;…}</style>`, one custom property per token in `theme.json` order (`color.primary` → `--color-primary`), with each `@font-face` rule of the chosen fonts on its own line before `:root` (see [Fonts](#fonts)), then `<link rel="stylesheet" href="/assets/theme.css">` on a new line if the theme has `assets/theme.css`. |
 | `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered. |
 | `{% include "name" %}` | Standard Liquid: like `render`, with the same names, but shares the caller's variables. |
 
@@ -449,7 +488,9 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `token.missing_default` | A token has no `default`. | `theme.json` |
 | `token.default_not_in_options` | A `choice` token's default is not in `options` (or it has no `options`), or a `font` token with `options` has a default not among them. | `theme.json` |
 | `token.invalid_default` | The default is not a valid value for the token's type (see [Token values](#token-values)). | `theme.json` |
-| `token.invalid_option` | An entry in a `font` or `choice` token's `options` uses characters outside the allowed set. | `theme.json` |
+| `token.invalid_option` | An entry in a `font` or `choice` token's `options` uses characters outside the allowed set, or a `choice` option is an object. | `theme.json` |
+| `token.invalid_font_option` | A `font` option written as an object has no `name`, a `fallback` other than `serif`, `sans-serif` or `monospace`, a file `weight` outside 1–1000, or a file `style` other than `normal` or `italic` (see [Fonts](#fonts)). | `theme.json` |
+| `token.missing_font_file` | A font file's `path` is missing, isn't a `.woff2` file, isn't in `assets/`, or leads outside it. Give the path relative to `assets/`, exactly as named on disk. | `theme.json` |
 
 ### Theme defaults
 
@@ -543,6 +584,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `section-ids` | [Section ids and arguments](#section-ids-and-arguments): a site value by component name beating a theme default by id, a theme variant by id, site values by id, and data arguments from a loop and from `records.first`. |
 | `list-field` | `list` fields: a site list cut to `maxItems` (`site.list_too_long`) with an unsafe link left out of one item, `forloop` and `size` on a list, and a list from the theme's `defaults`. |
 | `absolute-url` | A host-supplied `site.url`: `absolute_url` on paths, absolute, scheme-relative, relative and unsafe URLs, after `asset_url`, and `site.url` itself, in a canonical link and Open Graph tags. |
+| `fonts` | [Fonts](#fonts): `@font-face` rules for the chosen option only (default and site choices, weights and styles), fallbacks, a string option, a font token without options, and an unchosen option adding nothing. |
 | `richtext` | [Rich text](#rich-text): a `richtext` field from the site, from the schema default and inside list items, the `markdown` filter on record data, hostile Markdown (HTML, `javascript:` links, entity tricks), text outside the subset, and a filter on rich text giving encoded text. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
 

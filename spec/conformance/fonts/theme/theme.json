@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "name": "conformance-fonts",
+  "version": "1.0.0",
+  "tokens": {
+    "font.heading": {
+      "type": "font",
+      "default": "Example Sans",
+      "options": [
+        {
+          "name": "Example Sans",
+          "files": [
+            { "path": "fonts/heading-400.woff2" },
+            { "path": "fonts/heading-700.woff2", "weight": 700 },
+            { "path": "fonts/heading-700-italic.woff2", "weight": 700, "style": "italic" }
+          ]
+        },
+        { "name": "Unused Sans", "files": [ { "path": "fonts/unused-400.woff2" } ] },
+        "System Sans"
+      ]
+    },
+    "font.body": {
+      "type": "font",
+      "default": "Example Sans",
+      "options": [
+        { "name": "Example Sans", "files": [ { "path": "fonts/heading-400.woff2" } ] },
+        { "name": "Example Serif", "fallback": "serif", "files": [ { "path": "fonts/serif-400.woff2", "weight": 400, "style": "normal" } ] }
+      ]
+    },
+    "font.code": { "type": "font", "default": "Example Mono", "options": [ { "name": "Example Mono", "fallback": "monospace" } ] },
+    "font.accent": { "type": "font", "options": ["Example Display", "System Sans"], "default": "Example Display" },
+    "font.free": { "type": "font", "default": "Any Font" },
+    "color.primary": { "type": "color", "default": "#C8102E" }
+  }
+}

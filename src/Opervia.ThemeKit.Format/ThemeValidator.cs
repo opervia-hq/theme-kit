@@ -32,7 +32,7 @@ public static class ThemeValidator
     {
         var problems = new List<Problem>();
         CheckManifest(theme.Manifest, problems);
-        CheckTokens(theme.Manifest, problems);
+        CheckTokens(theme, problems);
         CheckComponents(theme, problems);
         CheckDefaults(theme, problems);
         CheckLayouts(theme, problems);
@@ -57,9 +57,9 @@ public static class ThemeValidator
         }
     }
 
-    private static void CheckTokens(ThemeManifest manifest, List<Problem> problems)
+    private static void CheckTokens(Theme theme, List<Problem> problems)
     {
-        foreach (var (name, token) in manifest.Tokens)
+        foreach (var (name, token) in theme.Manifest.Tokens)
         {
             if (!TokenValues.IsValidName(name))
             {
@@ -76,10 +76,7 @@ public static class ThemeValidator
             {
                 foreach (var option in token.Options ?? [])
                 {
-                    if (!TokenValues.IsWellFormed(type, option))
-                    {
-                        Add(problems, Manifest, ProblemCodes.TokenInvalidOption, $"Token \"{name}\": option \"{option}\" may only use letters, digits, spaces, commas, hyphens and underscores.");
-                    }
+                    CheckOption(theme, name, type, option, problems);
                 }
             }
 
@@ -98,6 +95,50 @@ public static class ThemeValidator
             if (!TokenValues.IsWellFormed(type, value))
             {
                 Add(problems, Manifest, ProblemCodes.TokenInvalidDefault, $"Token \"{name}\": default \"{value}\" is not a valid {type}.");
+            }
+        }
+    }
+
+    /// <summary>A <c>font</c> or <c>choice</c> option: its name, and for a font written as an object, its fallback and files.</summary>
+    private static void CheckOption(Theme theme, string tokenName, string type, TokenOption option, List<Problem> problems)
+    {
+        if (option.IsObject && type == "choice")
+        {
+            Add(problems, Manifest, ProblemCodes.TokenInvalidOption, $"Token \"{tokenName}\": choice options are strings; only font options can be objects.");
+            return;
+        }
+
+        if (option.Name is not { } optionName)
+        {
+            Add(problems, Manifest, ProblemCodes.TokenInvalidFontOption, $"Token \"{tokenName}\": a font option written as an object needs a \"name\".");
+        }
+        else if (!TokenValues.IsWellFormed(type, optionName))
+        {
+            Add(problems, Manifest, ProblemCodes.TokenInvalidOption, $"Token \"{tokenName}\": option \"{optionName}\" may only use letters, digits, spaces, commas, hyphens and underscores.");
+        }
+
+        var label = $"Token \"{tokenName}\", option \"{option.Name}\"";
+        if (option.Fallback is { } fallback && !TokenValues.FontFallbacks.Contains(fallback))
+        {
+            Add(problems, Manifest, ProblemCodes.TokenInvalidFontOption, $"{label}: \"fallback\" must be one of {string.Join(", ", TokenValues.FontFallbacks)}, found \"{fallback}\".");
+        }
+
+        foreach (var (file, index) in (option.Files ?? []).Select((file, index) => (file, index)))
+        {
+            var at = $"{label}, files[{index}]";
+            if (file.Path is not { } path || !TokenValues.IsFontFile(path, theme.Assets))
+            {
+                Add(problems, Manifest, ProblemCodes.TokenMissingFontFile, $"{at}: \"{file.Path}\" is not a .woff2 file in assets/ (give the path relative to assets/, e.g. fonts/name-400.woff2).");
+            }
+
+            if (file.Weight is { } weight && weight is < 1 or > 1000)
+            {
+                Add(problems, Manifest, ProblemCodes.TokenInvalidFontOption, $"{at}: \"weight\" must be from 1 to 1000, found {weight}.");
+            }
+
+            if (file.Style is { } style && !TokenValues.FontStyles.Contains(style))
+            {
+                Add(problems, Manifest, ProblemCodes.TokenInvalidFontOption, $"{at}: \"style\" must be one of {string.Join(", ", TokenValues.FontStyles)}, found \"{style}\".");
             }
         }
     }

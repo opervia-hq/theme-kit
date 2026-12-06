@@ -158,6 +158,81 @@ public class ThemeValidatorTests
         AssertProblems(theme, ("theme.json", ProblemCodes.TokenInvalidOption));
     }
 
+    [TestCase(""" "type": "choice", "options": ["compact", { "name": "comfortable" }], "default": "compact" """, TestName = "Token_invalid_option(choice object)")]
+    [TestCase(""" "type": "font", "options": [{ "name": "a\"b" }], "default": "Inter" """, TestName = "Token_invalid_option(font object name)")]
+    [TestCase(""" "type": "font", "options": [{ "name": "" }, "Inter"], "default": "Inter" """, TestName = "Token_invalid_option(empty font name)")]
+    public void Token_invalid_option_in_objects(string definition)
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(tokens: $$""" "t": { {{definition}} } """));
+        Assert.That(Problems(theme), Does.Contain(("theme.json", ProblemCodes.TokenInvalidOption)));
+        Assert.That(Problems(theme).Select(p => p.Code), Has.None.EqualTo(ProblemCodes.TokenInvalidFontOption));
+    }
+
+    // Fonts (spec "Fonts")
+
+    private const string FontFile = "assets/fonts/oswald-700.woff2";
+
+    private static TempTheme FontTheme(string option, string @default = "Oswald") => ValidTheme()
+        .With(FontFile, "woff2")
+        .With("assets/fonts/readme.txt", "not a font")
+        .With("theme.json", Manifest(tokens: $$""" "font.heading": { "type": "font", "options": [ {{option}}, "Inter" ], "default": "{{@default}}" } """));
+
+    [TestCase(""" { "name": "Oswald" } """, TestName = "Font_option_is_valid(name only)")]
+    [TestCase(""" { "name": "Oswald", "fallback": "serif", "files": [] } """, TestName = "Font_option_is_valid(no files)")]
+    [TestCase(""" { "name": "Oswald", "fallback": "monospace", "files": [ { "path": "fonts/oswald-700.woff2", "weight": 700, "style": "italic" } ] } """, TestName = "Font_option_is_valid(every key)")]
+    [TestCase(""" { "name": "Oswald", "files": [ { "path": "fonts/oswald-700.woff2", "weight": 1 }, { "path": "fonts/oswald-700.woff2", "weight": 1000 } ] } """, TestName = "Font_option_is_valid(weight bounds)")]
+    public void Font_option_is_valid(string option)
+    {
+        using var theme = FontTheme(option);
+        AssertProblems(theme);
+    }
+
+    [TestCase(""" { "fallback": "serif" } """, "Inter", TestName = "Token_invalid_font_option(no name)")]
+    [TestCase(""" { "name": "Oswald", "fallback": "cursive" } """, "Oswald", TestName = "Token_invalid_font_option(unknown fallback)")]
+    [TestCase(""" { "name": "Oswald", "fallback": "Sans-Serif" } """, "Oswald", TestName = "Token_invalid_font_option(fallback case)")]
+    [TestCase(""" { "name": "Oswald", "files": [ { "path": "fonts/oswald-700.woff2", "weight": 0 } ] } """, "Oswald", TestName = "Token_invalid_font_option(weight 0)")]
+    [TestCase(""" { "name": "Oswald", "files": [ { "path": "fonts/oswald-700.woff2", "weight": 1001 } ] } """, "Oswald", TestName = "Token_invalid_font_option(weight 1001)")]
+    [TestCase(""" { "name": "Oswald", "files": [ { "path": "fonts/oswald-700.woff2", "style": "oblique" } ] } """, "Oswald", TestName = "Token_invalid_font_option(style)")]
+    public void Token_invalid_font_option(string option, string @default)
+    {
+        using var theme = FontTheme(option, @default);
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenInvalidFontOption));
+    }
+
+    [TestCase("fonts/missing.woff2", TestName = "Token_missing_font_file(missing)")]
+    [TestCase("fonts/readme.txt", TestName = "Token_missing_font_file(not woff2)")]
+    [TestCase("assets/fonts/oswald-700.woff2", TestName = "Token_missing_font_file(assets prefix)")]
+    [TestCase("/fonts/oswald-700.woff2", TestName = "Token_missing_font_file(leading slash)")]
+    [TestCase("fonts\\\\oswald-700.woff2", TestName = "Token_missing_font_file(backslash)")]
+    [TestCase("fonts/../fonts/oswald-700.woff2", TestName = "Token_missing_font_file(dot dot inside)")]
+    [TestCase("../theme.json", TestName = "Token_missing_font_file(outside assets)")]
+    [TestCase("../layouts/home.woff2", TestName = "Token_missing_font_file(outside with woff2)")]
+    [TestCase("fonts/OSWALD-700.woff2", TestName = "Token_missing_font_file(letter case)")]
+    [TestCase("", TestName = "Token_missing_font_file(empty)")]
+    public void Token_missing_font_file(string path)
+    {
+        using var theme = FontTheme($$""" { "name": "Oswald", "files": [ { "path": "{{path}}" } ] } """);
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenMissingFontFile));
+    }
+
+    [Test]
+    public void Token_missing_font_file_without_a_path()
+    {
+        using var theme = FontTheme(""" { "name": "Oswald", "files": [ { "weight": 700 } ] } """);
+        AssertProblems(theme, ("theme.json", ProblemCodes.TokenMissingFontFile));
+    }
+
+    [TestCase(""" 5 """, TestName = "Font_option_of_the_wrong_kind_is_invalid_json(number)")]
+    [TestCase(""" null """, TestName = "Font_option_of_the_wrong_kind_is_invalid_json(null)")]
+    [TestCase(""" ["Oswald"] """, TestName = "Font_option_of_the_wrong_kind_is_invalid_json(array)")]
+    [TestCase(""" { "name": "Oswald", "files": [ { "path": "fonts/oswald-700.woff2", "weight": "700" } ] } """, TestName = "Font_option_of_the_wrong_kind_is_invalid_json(weight as text)")]
+    [TestCase(""" { "name": "Oswald", "name": "Other" } """, TestName = "Font_option_of_the_wrong_kind_is_invalid_json(duplicate key)")]
+    public void Font_option_of_the_wrong_kind_is_invalid_json(string option)
+    {
+        using var theme = FontTheme(option);
+        Assert.That(Problems(theme).Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.ThemeInvalidJson }));
+    }
+
     [TestCase("#abc")]
     [TestCase("#AABBCC")]
     [TestCase("#aabbcc80")]

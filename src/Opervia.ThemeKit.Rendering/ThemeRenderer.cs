@@ -347,7 +347,8 @@ public sealed class ThemeRenderer
     private string BuildStyles(ResolvedSite site, out string? error)
     {
         error = null;
-        var css = new StringBuilder("<style>:root{");
+        var faces = new List<string>();
+        var properties = new StringBuilder();
         foreach (var (name, token) in theme.Manifest.Tokens)
         {
             if (!site.Tokens.TryGetValue(name, out var value))
@@ -361,16 +362,60 @@ public sealed class ThemeRenderer
                 return "";
             }
 
-            css.Append("--").Append(name.Replace('.', '-')).Append(':').Append(value).Append(';');
+            if (type == "font")
+            {
+                var option = TokenValues.FindOption(token, value);
+                var fallback = option?.Fallback ?? TokenValues.DefaultFontFallback;
+                if (!TokenValues.FontFallbacks.Contains(fallback) || !AddFontFaces(value, option, faces))
+                {
+                    error = $"Token \"{name}\": option \"{value}\" has an invalid fallback or font file; it was not written into CSS.";
+                    return "";
+                }
+
+                value = $"\"{value}\",{fallback}";
+            }
+
+            properties.Append("--").Append(name.Replace('.', '-')).Append(':').Append(value).Append(';');
         }
 
-        css.Append("}</style>");
+        var css = new StringBuilder("<style>");
+        foreach (var face in faces)
+        {
+            css.Append(face).Append('\n');
+        }
+
+        css.Append(":root{").Append(properties).Append("}</style>");
         if (theme.Assets.Contains("theme.css"))
         {
             css.Append("\n<link rel=\"stylesheet\" href=\"/assets/theme.css\">");
         }
 
         return css.ToString();
+    }
+
+    /// <summary>
+    /// One <c>@font-face</c> rule per file of the chosen option, skipping rules already written for another token.
+    /// False when a file isn't a valid font file of this theme (checked again, like token values).
+    /// </summary>
+    private bool AddFontFaces(string family, TokenOption? option, List<string> faces)
+    {
+        foreach (var file in option?.Files ?? [])
+        {
+            if (file.Path is not { } path || !TokenValues.IsFontFile(path, theme.Assets)
+                || file.Weight is < 1 or > 1000 || (file.Style is { } s && !TokenValues.FontStyles.Contains(s)))
+            {
+                return false;
+            }
+
+            var url = "/assets/" + string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+            var face = $"@font-face{{font-family:\"{family}\";src:url(\"{url}\") format(\"woff2\");font-weight:{file.Weight ?? 400};font-style:{file.Style ?? "normal"};font-display:swap}}";
+            if (!faces.Contains(face))
+            {
+                faces.Add(face);
+            }
+        }
+
+        return true;
     }
 
     private sealed class Compiled

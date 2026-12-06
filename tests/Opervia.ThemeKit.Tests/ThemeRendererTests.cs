@@ -436,6 +436,96 @@ public class ThemeRendererTests
         Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>\n<link rel=\"stylesheet\" href=\"/assets/theme.css\">"));
     }
 
+    // Fonts
+
+    private static RenderHarness WithFonts() => new RenderHarness()
+        .With("assets/fonts/oswald-400.woff2", "woff2")
+        .With("assets/fonts/oswald-700.woff2", "woff2")
+        .With("assets/fonts/merri weather.woff2", "woff2")
+        .With("theme.json", """
+            { "formatVersion": 1, "name": "t", "version": "0.1.0",
+              "tokens": {
+                "font.heading": { "type": "font", "default": "Oswald", "options": [
+                  { "name": "Oswald", "files": [ { "path": "fonts/oswald-400.woff2" }, { "path": "fonts/oswald-700.woff2", "weight": 700, "style": "italic" } ] },
+                  { "name": "Merriweather", "fallback": "serif", "files": [ { "path": "fonts/merri weather.woff2" } ] },
+                  "Inter" ] },
+                "font.body": { "type": "font", "default": "Oswald", "options": [
+                  { "name": "Oswald", "files": [ { "path": "fonts/oswald-400.woff2" } ] }, { "name": "Mono", "fallback": "monospace" } ] },
+                "font.free": { "type": "font", "default": "Open Sans" } } }
+            """)
+        .WithLayout("{% theme_styles %}");
+
+    private const string Oswald400 = """@font-face{font-family:"Oswald";src:url("/assets/fonts/oswald-400.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}""";
+    private const string Oswald700 = """@font-face{font-family:"Oswald";src:url("/assets/fonts/oswald-700.woff2") format("woff2");font-weight:700;font-style:italic;font-display:swap}""";
+
+    [Test]
+    public async Task Theme_styles_writes_font_faces_for_the_chosen_options_only()
+    {
+        using var harness = WithFonts();
+
+        Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo(
+            $"<style>{Oswald400}\n{Oswald700}\n"
+            + ":root{--font-heading:\"Oswald\",sans-serif;--font-body:\"Oswald\",sans-serif;--font-free:\"Open Sans\",sans-serif;}</style>"));
+    }
+
+    [Test]
+    public async Task Theme_styles_follows_the_sites_font_choice()
+    {
+        using var harness = WithFonts();
+
+        var html = await harness.RenderHtmlAsync(siteJson: """{ "tokens": { "font.heading": "Merriweather", "font.body": "Mono", "font.free": "Lato" } }""");
+
+        Assert.That(html, Is.EqualTo(
+            """<style>@font-face{font-family:"Merriweather";src:url("/assets/fonts/merri%20weather.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}"""
+            + "\n:root{--font-heading:\"Merriweather\",serif;--font-body:\"Mono\",monospace;--font-free:\"Lato\",sans-serif;}</style>"));
+    }
+
+    [Test]
+    public async Task Theme_styles_writes_a_string_font_option_with_the_default_fallback()
+    {
+        using var harness = WithFonts();
+
+        var html = await harness.RenderHtmlAsync(siteJson: """{ "tokens": { "font.heading": "Inter", "font.body": "Mono" } }""");
+
+        Assert.That(html, Is.EqualTo("<style>:root{--font-heading:\"Inter\",sans-serif;--font-body:\"Mono\",monospace;--font-free:\"Open Sans\",sans-serif;}</style>"));
+    }
+
+    [Test]
+    public async Task A_host_font_file_that_is_not_in_the_theme_is_a_render_error()
+    {
+        // A host may compile a theme without validating it; the files are checked again when styles are written.
+        using var harness = WithFonts();
+        var site = harness.Site();
+        var interSite = harness.Site("""{ "tokens": { "font.heading": "Inter" } }""");
+        File.Delete(Path.Combine(harness.Theme.Root, "assets", "fonts", "oswald-700.woff2"));
+        var compiled = ThemeRenderer.Compile(ThemeLoader.Load(harness.Theme.Root).Theme!);
+        Assert.That(compiled.Problems, Is.Empty, "compiling doesn't validate theme.json");
+
+        var result = await compiled.Renderer!.RenderAsync("t", site, RenderHarness.Inventory());
+
+        Assert.That(result.Problems.Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.RenderError }));
+        Assert.That(result.Problems[0].Message, Does.Contain("font.heading"));
+        Assert.That((await compiled.Renderer.RenderAsync("t", interSite, RenderHarness.Inventory())).Problems, Is.Empty, "other options still render");
+    }
+
+    [Test]
+    public async Task An_invalid_fallback_in_an_unvalidated_theme_is_a_render_error()
+    {
+        using var harness = new RenderHarness().WithLayout("{% theme_styles %}").With("theme.json", """
+            { "formatVersion": 1, "name": "t", "version": "0.1.0",
+              "tokens": { "font.heading": { "type": "font", "default": "Oswald", "options": [ { "name": "Oswald", "fallback": "x;}</style><script>" } ] } } }
+            """);
+        var theme = ThemeLoader.Load(harness.Theme.Root).Theme!;
+        Assert.That(ThemeValidator.Validate(theme).Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.TokenInvalidFontOption }));
+        var compiled = ThemeRenderer.Compile(theme);
+        var site = SiteResolver.Resolve(theme, SiteLoader.Parse("{}").Site!, sectionIds: compiled.Renderer!.SectionIds).Site;
+
+        var result = await compiled.Renderer.RenderAsync("t", site, RenderHarness.Inventory());
+
+        Assert.That(result.Problems.Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.RenderError }));
+        Assert.That(result.Html, Is.Null);
+    }
+
     [Test]
     public async Task Section_sees_the_model_plus_fields_and_variant_but_not_layout_variables()
     {

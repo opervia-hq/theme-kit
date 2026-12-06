@@ -8,6 +8,26 @@ public class ThemeLoaderTests
         Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", name);
 
     [Test]
+    public void Font_options_load_as_strings_or_objects_and_write_back_the_same_way()
+    {
+        using var temp = new TempTheme()
+            .With("theme.json", """
+                { "formatVersion": 1, "name": "t", "version": "0.1.0", "tokens": { "font.heading": { "type": "font", "default": "Inter", "options": [
+                  "Inter",
+                  { "name": "Oswald", "fallback": "serif", "files": [ { "path": "fonts/o.woff2", "weight": 700, "style": "italic" }, { "path": "fonts/p.woff2" } ] } ] } } }
+                """);
+
+        var options = ThemeLoader.Load(temp.Root).Theme!.Manifest.Tokens["font.heading"].Options!;
+
+        Assert.That(options[0], Is.EqualTo(new TokenOption { Name = "Inter" }));
+        Assert.That((options[1].Name, options[1].Fallback), Is.EqualTo(("Oswald", "serif")));
+        Assert.That(options[1].Files, Is.EqualTo(new[] { new FontFile { Path = "fonts/o.woff2", Weight = 700, Style = "italic" }, new FontFile { Path = "fonts/p.woff2" } }));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(options[0]), Is.EqualTo("\"Inter\""));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(new TokenOption[] { "Lato" }), Is.EqualTo("[\"Lato\"]"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(options[1]), Does.StartWith("{\"Name\":\"Oswald\",\"Fallback\":\"serif\",\"Files\":[{"));
+    }
+
+    [Test]
     public void Basic_theme_loads_without_problems()
     {
         var result = ThemeLoader.Load(FixturePath("basic-theme"));
@@ -20,7 +40,8 @@ public class ThemeLoaderTests
             Assert.That(theme.Manifest.Name, Is.EqualTo("basic"));
             Assert.That(theme.Manifest.Version, Is.EqualTo("0.1.0"));
             Assert.That(theme.Manifest.Tokens.Keys, Is.EquivalentTo(new[] { "color.primary", "font.heading", "radius.card", "density" }));
-            Assert.That(theme.Manifest.Tokens["font.heading"].Options, Is.EqualTo(new[] { "Inter", "Montserrat" }));
+            Assert.That(theme.Manifest.Tokens["font.heading"].Options!.Select(o => o.Name), Is.EqualTo(new[] { "Inter", "Montserrat" }));
+            Assert.That(theme.Manifest.Tokens["font.heading"].Options!.Select(o => (o.Fallback, o.Files)), Is.All.EqualTo((null as string, null as IReadOnlyList<FontFile>)));
             Assert.That(theme.Manifest.Tokens["color.primary"].Default, Is.EqualTo("#C8102E"));
             Assert.That(theme.Manifest.Brand["logo"].Required, Is.True);
             Assert.That(theme.Manifest.Brand["tagline"].MaxLength, Is.EqualTo(80));

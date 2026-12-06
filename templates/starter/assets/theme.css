@@ -8,7 +8,7 @@ body {
   background: var(--color-background);
 }
 
-h1, h2 { font-family: var(--font-heading), system-ui, sans-serif; }
+h1, h2 { font-family: var(--font-heading); } /* already "Inter",sans-serif */
 a { color: var(--color-primary); }
 
 .site-header { display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; }
