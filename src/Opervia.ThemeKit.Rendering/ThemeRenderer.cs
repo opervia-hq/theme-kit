@@ -49,8 +49,8 @@ public sealed class ThemeRenderer
     /// Compiles every layout, component and snippet, then checks what they use. Errors: <c>template.parse_error</c>,
     /// <c>template.too_large</c>, <c>layout.unknown_section</c>, <c>layout.invalid_section_id</c>,
     /// <c>layout.reserved_section_argument</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
-    /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c> and
-    /// <c>template.data_in_style</c>. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
+    /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c>,
+    /// <c>template.data_in_style</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
     /// </summary>
     public static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
@@ -202,10 +202,22 @@ public sealed class ThemeRenderer
             if (!sectionIds.TryGetValue(key, out var component))
             {
                 problems.Add(new Problem(ThemeLoader.ManifestFileName, ProblemCodes.DefaultsUnknownSection, $"defaults.{key}: there is no component or section id \"{key}\"."));
+                continue;
             }
-            else if (values.Variant is { } variant && theme.Components[component].Schema is { } schema && !schema.Variants.Contains(variant))
+
+            if (theme.Components[component].Schema is not { } schema)
+            {
+                continue;
+            }
+
+            if (values.Variant is { } variant && !schema.Variants.Contains(variant))
             {
                 problems.Add(new Problem(ThemeLoader.ManifestFileName, ProblemCodes.DefaultsUnknownVariant, $"defaults.{key}: section id \"{key}\" places component \"{component}\", which has no variant \"{variant}\"."));
+            }
+
+            foreach (var unknown in UnknownField.Find(schema, values.Fields))
+            {
+                problems.Add(new Problem(ThemeLoader.ManifestFileName, ProblemCodes.DefaultsUnknownField, unknown.Message($"defaults.{key}", component), ProblemSeverity.Warning));
             }
         }
     }

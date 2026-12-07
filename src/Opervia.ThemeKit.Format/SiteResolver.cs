@@ -165,11 +165,17 @@ public static class SiteResolver
             }
         }
 
+        foreach (var unknown in UnknownField.Find(schema, values.Fields))
+        {
+            problems.Add(new Problem(sitePath, ProblemCodes.SiteUnknownField, unknown.Message($"sections.{key}", component), ProblemSeverity.Warning));
+        }
+
         var fields = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
         foreach (var (fieldName, value) in values.Fields)
         {
             if (!schema.Fields.TryGetValue(fieldName, out var field))
             {
+                // Reported above as site.unknown_field; still passed on, as before that warning existed (format v1 is frozen).
                 fields[fieldName] = value?.DeepClone();
             }
             else if (field.Type == "link" && !IsSafeLink(value))

@@ -230,7 +230,7 @@ A site supplies its values in `site.json` (strict JSON, like theme files):
 |---|---|
 | `tokens` | Token values by name; each must be valid for the token's type and options. |
 | `brand` | Brand slot values by name, any JSON value, e.g. an image object or a string. Templates read them as `site.brand.<name>`. |
-| `sections` | Per component name, or per [section id](#section-ids-and-arguments): `variant` (one of its variants) and `fields` (values by field name). |
+| `sections` | Per component name, or per [section id](#section-ids-and-arguments): `variant` (one of its variants) and `fields` (values by field name). A name the component's schema doesn't declare is warned about (`site.unknown_field`). |
 
 Every key is optional. Values are resolved against the theme in this order:
 
@@ -465,7 +465,7 @@ Every problem has a **path**, a **code** and a **message**.
 - **Path** is relative to the theme root and uses forward slashes. When the line is known it ends in `:line` (1-based), for example `theme.json:4` or `layouts/home.liquid:6`. Line numbers in front matter count from the top of the layout file.
 - **Code** is stable: tools and scripts may depend on it. A code keeps its meaning and severity in every release of version 1; a code added later for something that was valid is a warning. Messages may change.
 - **Severity:** every problem is an error unless this page marks its code as a warning. Errors make a theme invalid and stop it from rendering. Warnings point at something risky, are reported the same way, and stop nothing. A theme is valid when it has no errors.
-- Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems, the other `layout.*` codes, and `defaults` keys that aren't component names, since only the templates say which section ids exist). `opervia-theme validate` reports the problems from all three.
+- Validating a theme means all three steps: **reading** it (theme, invalid JSON and front matter problems), **checking** its JSON (theme, token, defaults, component and front matter rules) and **compiling** its templates (template problems, the other `layout.*` codes, and the `defaults.*` checks for keys that aren't component names, since only the templates say which section ids exist). `opervia-theme validate` reports the problems from all three.
 
 The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `2` (usage error); see [Command line](#command-line).
 
@@ -498,6 +498,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 |---|---|---|
 | `defaults.unknown_section` | `defaults` has a key that is neither a component nor a [section id](#section-ids-and-arguments) used in a template. Found when compiling. | `theme.json` |
 | `defaults.unknown_variant` | `defaults.<key>.variant` is not one of the variants of that component, or of the component the section id places. | `theme.json` |
+| `defaults.unknown_field` | **Warning.** `defaults.<key>.fields` names a field that component (or the component the section id places) doesn't declare, or an item of a `list` field names a field its `item` doesn't declare, e.g. `defaults.site-nav.fields.links[2].lable`. Usually a misspelling. The value is passed to the template as given, as before this check. Raised for a section id's key when compiling. | `theme.json` |
 
 ### Components
 
@@ -539,6 +540,7 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `site.missing_brand` | A brand slot the theme marks `"required": true` is missing or `null`. | the site file |
 | `site.unknown_section` | `sections` has a key that is neither a component nor a [section id](#section-ids-and-arguments) used in a template. | the site file |
 | `site.unknown_variant` | `sections.<key>.variant` is not one of the variants of that component, or of the component the section id places. | the site file |
+| `site.unknown_field` | **Warning.** `sections.<key>.fields` names a field that component (or the component the section id places) doesn't declare, or an item of a `list` field names a field its `item` doesn't declare, e.g. `sections.site-nav.fields.links[2].lable`. Usually a misspelling. The value is not checked and is passed to the template as given, as before this check. | the site file |
 | `site.invalid_link` | A value for a `link` field is not a string, or not a [safe URL](#links-and-styles), e.g. `javascript:…` or `data:…`. Inside a list item, the link is left out of that item and the rest of the list is kept. | the site file |
 | `site.invalid_list` | A value for a `list` field is not an array of objects. | the site file |
 | `site.list_too_long` | **Warning.** A list has more items than the field's `maxItems`. The first `maxItems` items are used. | the site file |

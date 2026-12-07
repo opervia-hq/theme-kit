@@ -471,6 +471,8 @@ public class McpServerTests
     [TestCase("template.unsafe_url", "warning", "Layouts and templates")]
     [TestCase("site.invalid_link", "error", "Site values")]
     [TestCase("site.list_too_long", "warning", "Site values")]
+    [TestCase("site.unknown_field", "warning", "Site values")]
+    [TestCase("defaults.unknown_field", "warning", "Theme defaults")]
     [TestCase("component.nested_list", "error", "Components")]
     [TestCase("component.missing_item", "error", "Components")]
     [TestCase("component.invalid_max_items", "error", "Components")]

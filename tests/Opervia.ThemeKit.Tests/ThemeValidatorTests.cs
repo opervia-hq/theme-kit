@@ -38,8 +38,12 @@ public class ThemeValidatorTests
     private static string Manifest(string head = Head, string tokens = Tokens, string defaults = Defaults) =>
         $$"""{ {{head}}, "tokens": { {{tokens}} }, "defaults": { {{defaults}} } }""";
 
+    /// <summary>
+    /// The hero schema with <paramref name="fields"/>. Unless they define <c>headline</c> themselves, a valid
+    /// <c>headline</c> is kept, because the manifest's <c>defaults.hero.fields.headline</c> needs it (defaults.unknown_field).
+    /// </summary>
     private static string HeroSchema(string name = "hero", string variants = Variants, string fields = Fields) =>
-        $$"""{ "name": "{{name}}", "variants": [ {{variants}} ], "fields": { {{fields}} } }""";
+        $$"""{ "name": "{{name}}", "variants": [ {{variants}} ], "fields": { {{(fields.Contains("\"headline\"", StringComparison.Ordinal) ? fields : $"\"headline\": {{ \"type\": \"text\" }}, {fields}")}} } }""";
 
     private static string FrontMatter(string data) => $"---\n{{ \"data\": {data} }}\n---\n<p></p>\n";
 
@@ -267,6 +271,38 @@ public class ThemeValidatorTests
     {
         using var theme = ValidTheme().With("theme.json", Manifest(defaults: """ "hero": { "variant": "centered" } """));
         AssertProblems(theme, ("theme.json", ProblemCodes.DefaultsUnknownVariant));
+    }
+
+    [Test]
+    public void Defaults_unknown_field()
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(defaults: """ "hero": { "fields": { "headline": "Hi", "headlnie": "Typo" } } """));
+
+        var problems = ThemeValidator.Validate(ThemeLoader.Load(theme.Root));
+
+        Assert.That(problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("theme.json", ProblemCodes.DefaultsUnknownField) }));
+        Assert.That(problems[0].Severity, Is.EqualTo(ProblemSeverity.Warning), "a warning: the theme is still valid");
+        Assert.That(problems[0].Message, Does.StartWith("defaults.hero.fields.headlnie: component \"hero\" has no field \"headlnie\" (its fields: headline, style)."));
+    }
+
+    [Test]
+    public void Defaults_unknown_field_in_a_list_item()
+    {
+        using var theme = ValidTheme()
+            .With("components/hero/hero.schema.json", HeroSchema(fields: """ "headline": { "type": "text" }, "nav": { "type": "list", "item": { "label": { "type": "text" }, "url": { "type": "link" } } } """))
+            .With("theme.json", Manifest(defaults: """ "hero": { "fields": { "nav": [ { "label": "A", "url": "/" }, { "lable": "B", "url": "/b" } ] } } """));
+
+        var problems = ThemeValidator.Validate(ThemeLoader.Load(theme.Root));
+
+        Assert.That(problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("theme.json", ProblemCodes.DefaultsUnknownField) }));
+        Assert.That(problems[0].Message, Does.StartWith("defaults.hero.fields.nav[1].lable: an item of \"nav\" in component \"hero\" has no field \"lable\" (item fields: label, url)."));
+    }
+
+    [Test]
+    public void Defaults_with_declared_fields_have_no_problems()
+    {
+        using var theme = ValidTheme().With("theme.json", Manifest(defaults: """ "hero": { "variant": "split", "fields": { "headline": "Hi", "style": "light" } } """));
+        AssertProblems(theme);
     }
 
     // component.*

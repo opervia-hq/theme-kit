@@ -213,10 +213,10 @@ public class SiteResolverTests
     [Test]
     public void Item_values_are_used_as_given()
     {
-        // Unknown item properties are kept and missing ones are not filled in, like section fields.
+        // Unknown item properties are kept (with a site.unknown_field warning) and missing ones are not filled in, like section fields.
         var resolution = ResolveNav("""[ { "label": "A", "badge": "new" }, { } ]""");
 
-        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownField) }));
         Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"A","badge":"new"},{}]"""));
     }
 
@@ -313,7 +313,7 @@ public class SiteResolverTests
         var schema = HeroWithNav.Replace("\"label\": { \"type\": \"text\" }", "\"label\": { \"type\": \"text\" }, \"note\": { \"type\": \"richtext\" }, \"size\": { \"type\": \"choice\", \"options\": [\"s\"] }", StringComparison.Ordinal);
         var resolution = ResolveNav("""[ { "label": "javascript:1", "note": "javascript:2", "size": "javascript:3", "other": "javascript:4" } ]""", schema);
 
-        Assert.That(Problems(resolution), Is.Empty);
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownField) }), "\"other\" is not declared; no link problems");
         Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"javascript:1","note":"javascript:2","size":"javascript:3","other":"javascript:4"}]"""));
     }
 
@@ -404,6 +404,65 @@ public class SiteResolverTests
         Assert.That(Headline(resolution, "home-top"), Is.EqualTo("site id"));
         Assert.That(resolution.Site.Sections["home-top"].Fields["cta"]!.GetValue<string>(), Is.EqualTo("site name"));
         Assert.That(Headline(resolution, "hero"), Is.EqualTo("Theme headline"), "the id's values don't reach the component's own entry");
+    }
+
+    // site.unknown_field (warning): field names the schema doesn't declare. The value is passed on as before.
+
+    [Test]
+    public void Site_unknown_field_warns_and_keeps_the_value()
+    {
+        var resolution = Resolve("""{ "sections": { "hero": { "fields": { "headlin": "Spring sale", "cta": "Go" } } } }""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownField) }));
+        var problem = resolution.Problems[0];
+        Assert.That(problem.Severity, Is.EqualTo(ProblemSeverity.Warning));
+        Assert.That(problem.Message, Does.StartWith("sections.hero.fields.headlin: component \"hero\" has no field \"headlin\" (its fields: headline, cta)."));
+        Assert.That(Field(resolution, "headlin"), Is.EqualTo("Spring sale"), "still passed to the template, as before the warning");
+        Assert.That(Field(resolution, "headline"), Is.EqualTo("Theme headline"), "the misspelled value doesn't replace the real field");
+        Assert.That(Field(resolution, "cta"), Is.EqualTo("Go"));
+    }
+
+    [Test]
+    public void Site_unknown_field_in_a_list_item_names_the_item()
+    {
+        var resolution = ResolveNav("""[ { "label": "A", "link": "/a" }, { "label": "B" }, { "lable": "C", "link": "/c", "colour": "red" } ]""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownField), ("site.json", ProblemCodes.SiteUnknownField) }));
+        Assert.That(resolution.Problems.Select(p => p.Severity), Has.All.EqualTo(ProblemSeverity.Warning));
+        Assert.That(Messages(resolution), Is.EqualTo(new[]
+        {
+            "sections.hero.fields.nav[2].lable: an item of \"nav\" in component \"hero\" has no field \"lable\" (item fields: label, link). Check the spelling; the value is not checked against any field.",
+            "sections.hero.fields.nav[2].colour: an item of \"nav\" in component \"hero\" has no field \"colour\" (item fields: label, link). Check the spelling; the value is not checked against any field.",
+        }));
+        Assert.That(Nav(resolution), Is.EqualTo("""[{"label":"A","link":"/a"},{"label":"B"},{"lable":"C","link":"/c","colour":"red"}]"""), "the list is kept as given");
+    }
+
+    [Test]
+    public void Site_unknown_field_under_a_section_id_names_the_id_and_its_component()
+    {
+        var resolution = ResolveWithIds("""{ "sections": { "home-top": { "fields": { "headline": "A", "subtitle": "B" } } } }""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownField) }));
+        Assert.That(Messages(resolution)[0], Does.StartWith("sections.home-top.fields.subtitle: component \"hero\" has no field \"subtitle\""));
+        Assert.That(Headline(resolution, "home-top"), Is.EqualTo("A"));
+        Assert.That(resolution.Site.Sections["home-top"].Fields["subtitle"]!.GetValue<string>(), Is.EqualTo("B"));
+    }
+
+    [Test]
+    public void Site_unknown_field_is_not_raised_for_lists_that_are_reported_otherwise()
+    {
+        // Not an array of objects: site.invalid_list only. Declared names inside items: nothing.
+        Assert.That(Problems(ResolveNav("\"Inventory\"")), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteInvalidList) }));
+        Assert.That(Problems(ResolveNav("""[ { "label": "A", "link": "/a" } ]""")), Is.Empty);
+    }
+
+    [Test]
+    public void Site_unknown_field_is_reported_once_however_many_placements_use_the_entry()
+    {
+        // The hero entry is used by "hero" and by the id "home-top"; its values are checked once.
+        var resolution = ResolveWithIds("""{ "sections": { "hero": { "fields": { "headlin": "x" } } } }""");
+
+        Assert.That(Problems(resolution), Is.EqualTo(new[] { ("site.json", ProblemCodes.SiteUnknownField) }));
     }
 
     [Test]
