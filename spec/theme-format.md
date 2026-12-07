@@ -438,7 +438,7 @@ It answers this machine only: a connection that doesn't come from a loopback add
 - **Site values and data:** `--site` and `--data`, or else the theme folder's own `site.json` and `data.json` when they exist (the starter has both), or else none.
 - **Problems:** any error from the theme, the site file, the data file or the render is shown as an error page (status 500) that lists each problem's path, code and message. Unlike `render`, errors in the site's values also show the error page instead of the page. Warnings, from the theme or the site (`site.list_too_long`), are printed to the console and the page is served.
 - **Not found (404):** an unknown layout or record, a record layout without a key, a key on a layout that isn't a record layout, or a missing asset. The page lists the theme's layouts.
-- **Assets:** every `/assets/…` request is resolved to a full path on disk, and anything outside the theme's `assets/` folder is not found (404). The path is checked as the browser sent it, before any clean-up, so `../`, `%2e%2e/`, `..%2f`, `..%5c` and absolute paths are all refused. Segments that are `.` or `..`, encoded `/` or `\`, drive letters and NUL are refused even when they would stay inside the folder, and so are links (symbolic links or junctions).
+- **Assets:** every `/assets/…` request is resolved to a full path on disk, and anything outside the theme's `assets/` folder is not found (404). The path is checked as the browser sent it, before any clean-up, so `../`, `%2e%2e/`, `..%2f`, `..%5c` and absolute paths are all refused. Segments that are `.` or `..`, `\` (encoded or not, on every OS), encoded `/`, drive letters and NUL are refused even when they would stay inside the folder, and so are links (symbolic links or junctions).
 - **Other methods:** only `GET` and `HEAD` are answered; anything else gets 405.
 - Responses are sent with `Cache-Control: no-store`, so the browser always asks again.
 
@@ -456,7 +456,7 @@ It answers this machine only: a connection that doesn't come from a loopback add
 
 Every problem has `path`, `code`, `severity` (`error` or `warning`), `message` and `text`, the one-line form the CLI prints.
 
-**Paths:** the server only reads and writes inside its theme folder. `site` and `data` are paths relative to it, e.g. `samples/site.json`. Absolute paths, paths that lead outside the folder (`../site.json`), and paths through a symbolic link or junction are refused, before anything is read. A component name is a plain name (lowercase letters and digits in parts joined by hyphens, e.g. `promo-banner`), never a path. A refused path, an unknown layout or code, or an existing component is a tool error with a message that says why.
+**Paths:** the server only reads and writes inside its theme folder. `site` and `data` are paths relative to it, e.g. `samples/site.json`. A backslash is a separator on every OS (`samples\site.json` is the same file), and a drive prefix (`C:`) makes a path absolute on every OS, so a path is accepted or refused the same way everywhere. Absolute paths, paths that lead outside the folder (`../site.json`), and paths through a symbolic link or junction are refused, before anything is read. A component name is a plain name (lowercase letters and digits in parts joined by hyphens, e.g. `promo-banner`), never a path. A refused path, an unknown layout or code, or an existing component is a tool error with a message that says why.
 
 ## Problems
 

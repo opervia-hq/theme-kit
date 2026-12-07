@@ -171,15 +171,16 @@ public class McpServerTests
         Assert.That(JsonNode.Parse(text)!["html"]!.GetValue<string>(), Is.EqualTo(Structured(result)["html"]!.GetValue<string>()));
     }
 
-    [Test]
-    public async Task Render_layout_takes_site_and_data_files_inside_the_theme()
+    [TestCase('/')]
+    [TestCase('\\', Description = "a backslash is a separator on every OS")]
+    public async Task Render_layout_takes_site_and_data_files_inside_the_theme(char separator)
     {
         Directory.CreateDirectory(Path.Combine(theme, "samples"));
         File.WriteAllText(Path.Combine(theme, "samples", "site.json"), """{ "brand": { "logo": { "url": "/assets/logo.svg", "alt": "x" } }, "sections": { "hero": { "fields": { "headline": "Autumn deals" } } } }""");
         File.WriteAllText(Path.Combine(theme, "samples", "data.json"), """{ "inventory": [ { "slug": "a", "year": 2020, "make": "Example", "model": "Coupe", "price": 1 } ] }""");
         await using var server = await McpServerProcess.StartAsync(theme);
 
-        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["site"] = "samples/site.json", ["data"] = "samples/data.json" }));
+        var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home", ["site"] = $"samples{separator}site.json", ["data"] = $"samples{separator}data.json" }));
 
         Assert.That(result["html"]!.GetValue<string>(), Does.Contain("Autumn deals").And.Contain("2020 Example Coupe").And.Not.Contain("Spring sale"));
     }
@@ -379,10 +380,16 @@ public class McpServerTests
         foreach (var argument in new[] { "site", "data" })
         {
             yield return new TestCaseData(argument, "../outside.json").SetArgDisplayNames(argument, "parent");
-            var backslash = new TestCaseData(argument, "..\\outside.json").SetArgDisplayNames(argument, "parent, backslash");
-            // Known gap until backslash is a separator on every OS: off Windows it is reported "not found", not refused.
-            yield return OperatingSystem.IsWindows() ? backslash : backslash.Explicit("backslash is not yet a separator off Windows");
             yield return new TestCaseData(argument, "layouts/../../outside.json").SetArgDisplayNames(argument, "down then out");
+
+            // A backslash is a separator on every OS, so these are refused on Linux and macOS too, not "not found".
+            yield return new TestCaseData(argument, "..\\outside.json").SetArgDisplayNames(argument, "parent, backslash");
+            yield return new TestCaseData(argument, "a\\..\\..\\outside.json").SetArgDisplayNames(argument, "missing folder then out, backslash");
+            yield return new TestCaseData(argument, "assets\\..\\..\\outside.json").SetArgDisplayNames(argument, "real folder then out, backslash");
+            yield return new TestCaseData(argument, "layouts/..\\..\\outside.json").SetArgDisplayNames(argument, "mixed separators");
+            yield return new TestCaseData(argument, "\\outside.json").SetArgDisplayNames(argument, "rooted, backslash");
+            yield return new TestCaseData(argument, "C:\\outside.json").SetArgDisplayNames(argument, "drive");
+            yield return new TestCaseData(argument, "C:outside.json").SetArgDisplayNames(argument, "drive-relative");
             yield return new TestCaseData(argument, "ABSOLUTE").SetArgDisplayNames(argument, "absolute");
             yield return new TestCaseData(argument, "/outside.json").SetArgDisplayNames(argument, "rooted");
             yield return new TestCaseData(argument, "").SetArgDisplayNames(argument, "empty");
