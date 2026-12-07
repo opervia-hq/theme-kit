@@ -112,3 +112,11 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
    - A check added later to a key marked *accepted, not checked yet* (`guardrails.contrast`, `maxLength`, `alt`, brand slot `type`) is a warning, never an error, so it can't make a valid theme invalid.
    - Problem codes are part of the contract: an existing code keeps its meaning and severity. A new code for something that was valid is a warning.
    - Bug fixes where the renderer did not follow this page are not format changes, even when they change output.
+
+## Theme package (decision 0005)
+
+48. **Entries are stored, not compressed.** 0005 allows stored or deflated entries and asks for a fixed compression level. Deflate's bytes depend on the compression library (the runtime's zlib build), so a runtime update, or another implementation, could make different bytes from the same theme, and the package's SHA-256 would stop identifying it. Stored entries depend on nothing but the files. Most of a theme's weight is fonts and images, which are compressed already. Readers still accept deflated entries, as 0005 says.
+49. **The package file name is made safe.** `theme.json`'s `name` and `version` only have to be non-blank, so `package` turns every character other than ASCII letters, digits, `.`, `_` and `-` into `-` and drops leading dots and hyphens (`../My Theme` → `My-Theme`). Restricting the names in `validate` would make valid themes invalid, which the freeze rules out. `package.json` keeps the names exactly as written.
+50. **`package --out` defaults to the current folder**, like most build tools, and is created if it doesn't exist. The package is written only after validation succeeds, so a failed run leaves no folder behind.
+51. **`package` prints problems to standard error**, unlike `validate`, because its standard output is the result: the path, size and SHA-256, one per line, so a script can read the path from the first line.
+52. **Only `package` refuses links.** `validate`, `render` and `dev` on a folder still read through a link in `layouts/`, `components/` or `snippets/` (see 36), so a theme that validates can fail to package with `package.unsafe_path`. Refusing links everywhere would make valid themes invalid.

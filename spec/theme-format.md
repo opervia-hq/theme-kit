@@ -387,6 +387,7 @@ opervia-theme init <folder>
 opervia-theme validate <theme>
 opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--url <origin>] [--out <file>]
 opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
+opervia-theme package <theme> [--out <folder>]
 ```
 
 | Command | What it does |
@@ -395,6 +396,7 @@ opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 | `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
+| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Theme package](#theme-package), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`. |
 
 `render` options:
 
@@ -563,6 +565,14 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 | `render.timeout` | The render took longer than 2 seconds. | the layout |
 | `render.max_collection_exceeded` | A list passed 10,000 items, e.g. `(1..20000)`. | the layout |
 | `render.error` | Anything else: an error Liquid raises while rendering, such as comparing text with a number (`{% if record.price > 0 %}` when the data has `"price": "15990"`) or dividing by zero, `{% render %}` of a name that isn't a snippet or `components/<name>`, a section with no component, a data file without the layout's `data.source` list, a `record` layout without a key, a token value supplied by the host that isn't valid, or a site URL that isn't an `http` or `https` origin (`render --url`, `render_layout`'s `url`). | the layout |
+
+### Package
+
+Raised by `opervia-theme package`. They never come from `validate` on a theme folder.
+
+| Code | Raised when | Path |
+|---|---|---|
+| `package.unsafe_path` | A file the package would hold, or a folder on the way to it, is a symbolic link or junction, or its name can't be a package path (a backslash, colon or control character). Links are never followed, so a package can't take in anything outside the theme folder. | the file or folder |
 
 ## Conformance
 

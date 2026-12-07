@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using Opervia.ThemeKit.Format;
@@ -29,6 +31,8 @@ internal static class CliApp
               --url <origin>    The site's URL for site.url and absolute_url, e.g. https://www.example.com.
                                 Default: none, so absolute_url leaves paths as they are.
               --out <file>      Write the HTML to a file instead of standard output.
+          package <theme>       Validate the theme, then write it as <name>-<version>.optheme.
+              --out <folder>    Folder to write the package to. Default: the current folder.
           dev <theme>           Preview the theme at http://localhost:5555/, re-reading it on every request.
                                 site.url is the preview's own address, e.g. http://localhost:5555.
               --port <number>   Port to listen on. Default: 5555.
@@ -44,6 +48,7 @@ internal static class CliApp
     private static readonly HashSet<string> NoOptions = [];
     private static readonly HashSet<string> RenderOptions = ["--layout", "--site", "--data", "--key", "--url", "--out"];
     private static readonly HashSet<string> DevOptions = ["--port", "--site", "--data"];
+    private static readonly HashSet<string> PackageOptions = ["--out"];
 
     public static async Task<int> RunAsync(IReadOnlyList<string> args, TextWriter stdout, TextWriter stderr)
     {
@@ -61,6 +66,7 @@ internal static class CliApp
                 "init" => Init(CliArguments.Parse(args, NoOptions), stdout),
                 "validate" => Validate(CliArguments.Parse(args, NoOptions), stdout, stderr),
                 "render" => await RenderAsync(CliArguments.Parse(args, RenderOptions), stdout, stderr),
+                "package" => Package(CliArguments.Parse(args, PackageOptions), stdout, stderr),
                 "dev" => await DevAsync(CliArguments.Parse(args, DevOptions), stdout),
                 var other => throw new UsageException($"unknown command '{other}'"),
             };
@@ -196,6 +202,45 @@ internal static class CliApp
 
         return siteProblems.Any(p => p.IsError) ? ExitProblems : ExitOk;
     }
+
+    /// <summary>
+    /// Validates the theme as <c>validate</c> does, then writes its package (decision 0005). Problems go to standard
+    /// error; with any error nothing is written. Standard output gets the package's path, size and SHA-256, one per line.
+    /// </summary>
+    private static int Package(CliArguments args, TextWriter stdout, TextWriter stderr)
+    {
+        var themeDirectory = args.SinglePositional("a theme folder");
+        var folder = args.Option("--out") ?? ".";
+        if (File.Exists(folder))
+        {
+            throw new UsageException($"--out: '{folder}' is a file, not a folder");
+        }
+
+        var check = Check(themeDirectory);
+        var read = ThemeFiles.FromFolder(themeDirectory);
+        var problems = check.Problems.Concat(read.Problems).ToList();
+        WriteProblems(stderr, problems);
+        if (problems.Any(p => p.IsError))
+        {
+            stderr.WriteLine($"{themeDirectory}: {problems.Count(p => p.IsError)} error(s); no package written");
+            return ExitProblems;
+        }
+
+        var manifest = check.Theme!.Manifest;
+        var bytes = ThemePackage.Create(manifest, read.Files, ThemeKitVersion);
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, ThemePackage.FileName(manifest));
+        File.WriteAllBytes(path, bytes);
+
+        stdout.WriteLine(path);
+        stdout.WriteLine($"size: {bytes.Length} bytes");
+        stdout.WriteLine($"sha256: {Convert.ToHexStringLower(SHA256.HashData(bytes))}");
+        return ExitOk;
+    }
+
+    /// <summary>This tool's version, without the source revision: written into packages as <c>themeKit</c>.</summary>
+    private static string ThemeKitVersion =>
+        typeof(CliApp).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
 
     /// <summary>Serves the theme until Ctrl+C. Problems are shown in the browser, so the command itself only fails on usage.</summary>
     private static async Task<int> DevAsync(CliArguments args, TextWriter stdout)
