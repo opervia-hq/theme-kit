@@ -1,3 +1,6 @@
 {
-  "layout": "home"
+  "layout": "home",
+  "problems": [
+    "layouts/home.liquid: data.missing_schema"
+  ]
 }

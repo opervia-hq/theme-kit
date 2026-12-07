@@ -2,6 +2,7 @@
   "layout": "home",
   "problems": [
     "site.json: site.invalid_token_value",
-    "site.json: site.invalid_link"
+    "site.json: site.invalid_link",
+    "layouts/home.liquid: data.missing_schema"
   ]
 }

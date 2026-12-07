@@ -96,7 +96,10 @@ public class PackageTests
             .With("components/hero/README.md", "notes")
             .With("components/hero/extra.liquid", "not the component's template")
             .With("assets/img/logo.svg", "<svg/>")
-            .With("assets/fonts/LICENSE.txt", "OFL");
+            .With("assets/fonts/LICENSE.txt", "OFL")
+            .With("data/sample.json", "{}")
+            .With("data/nested/other.schema.json", "{}")
+            .With("data/README.md", "notes");
 
         var (run, package) = await PackageAsync(theme);
 
@@ -108,6 +111,7 @@ public class PackageTests
             "assets/theme.css",
             "components/hero/hero.liquid",
             "components/hero/hero.schema.json",
+            "data/inventory.schema.json",
             "layouts/home.liquid",
             "package.json",
             "snippets/vehicle-card.liquid",

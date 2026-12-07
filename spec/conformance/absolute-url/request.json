@@ -1,1 +1,8 @@
-{ "layout": "vehicle", "key": "2024-example-suv", "url": "https://www.example.com/" }
+{
+  "layout": "vehicle",
+  "key": "2024-example-suv",
+  "url": "https://www.example.com/",
+  "problems": [
+    "layouts/vehicle.liquid: data.missing_schema"
+  ]
+}

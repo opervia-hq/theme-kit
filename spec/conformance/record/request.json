@@ -1,1 +1,7 @@
-{ "layout": "vehicle", "key": "2023-example-sedan" }
+{
+  "layout": "vehicle",
+  "key": "2023-example-sedan",
+  "problems": [
+    "layouts/vehicle.liquid: data.missing_schema"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "name": "inventory",
+  "key": "slug",
+  "fields": {
+    "slug":    { "type": "text", "required": true },
+    "year":    { "type": "number", "required": true },
+    "make":    { "type": "text", "required": true },
+    "model":   { "type": "text", "required": true },
+    "price":   { "type": "number" },
+    "mileage": { "type": "number" },
+    "color":   { "type": "text" }
+  }
+}

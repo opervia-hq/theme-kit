@@ -10,7 +10,11 @@ public sealed record Theme(
     IReadOnlyDictionary<string, Layout> Layouts,
     IReadOnlyDictionary<string, Component> Components,
     IReadOnlyDictionary<string, string> Snippets,
-    IReadOnlyList<string> Assets);
+    IReadOnlyList<string> Assets)
+{
+    /// <summary><c>data/&lt;list&gt;.schema.json</c> files, keyed by list name (decision 0006). Optional, so empty by default.</summary>
+    public IReadOnlyDictionary<string, DataSchemaFile> DataSchemas { get; init; } = new Dictionary<string, DataSchemaFile>(StringComparer.Ordinal);
+}
 
 /// <summary>
 /// Result of <see cref="ThemeLoader.Load"/>. <see cref="Theme"/> is null when <c>theme.json</c>

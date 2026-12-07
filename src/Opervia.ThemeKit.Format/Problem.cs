@@ -71,6 +71,11 @@ public static class ProblemCodes
     // Raised when a data file is read.
     public const string DataInvalidJson = "data.invalid_json";
 
+    // Raised when a theme's data schemas (data/<list>.schema.json, decision 0006) are checked.
+    public const string DataInvalidSchema = "data.invalid_schema";
+    public const string DataNestingTooDeep = "data.nesting_too_deep";
+    public const string DataMissingSchema = "data.missing_schema";
+
     // Raised when a render fails.
     public const string RenderMaxStepsExceeded = "render.max_steps_exceeded";
     public const string RenderMaxRecursionExceeded = "render.max_recursion_exceeded";

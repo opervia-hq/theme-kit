@@ -51,7 +51,10 @@ public class ThemeValidatorTests
         .With("theme.json", Manifest())
         .With("layouts/home.liquid", HomeLayout)
         .With("components/hero/hero.liquid", "<h1>{{ fields.headline }}</h1>")
-        .With("components/hero/hero.schema.json", HeroSchema());
+        .With("components/hero/hero.schema.json", HeroSchema())
+        .With("data/inventory.schema.json", InventorySchema);
+
+    private const string InventorySchema = """{ "name": "inventory", "key": "slug", "fields": { "slug": { "type": "text", "required": true } } }""";
 
     private static (string Path, string Code)[] Problems(TempTheme theme) =>
         ThemeValidator.Validate(ThemeLoader.Load(theme.Root)).Select(p => (p.Path, p.Code)).ToArray();

@@ -1,1 +1,7 @@
-{ "layout": "item", "key": "42" }
+{
+  "layout": "item",
+  "key": "42",
+  "problems": [
+    "layouts/item.liquid: data.missing_schema"
+  ]
+}

@@ -38,7 +38,9 @@ public static class ThemeLoader
         var snippets = LoadSnippets(source);
         var assets = source.FilesUnder("assets").Order(StringComparer.Ordinal).ToList();
 
-        var theme = manifest is null ? null : new Theme(manifest, layouts, components, snippets, assets);
+        var dataSchemas = LoadDataSchemas(source, problems);
+
+        var theme = manifest is null ? null : new Theme(manifest, layouts, components, snippets, assets) { DataSchemas = dataSchemas };
         return new ThemeLoadResult(theme, problems);
     }
 
@@ -56,7 +58,7 @@ public static class ThemeLoader
     private static Dictionary<string, Layout> LoadLayouts(ISource source, List<Problem> problems)
     {
         var layouts = new Dictionary<string, Layout>(StringComparer.Ordinal);
-        foreach (var file in source.LiquidFilesIn("layouts").Order(StringComparer.Ordinal))
+        foreach (var file in source.FilesIn("layouts", ".liquid").Order(StringComparer.Ordinal))
         {
             var path = $"layouts/{file}";
             var layout = LoadLayout(path, Path.GetFileNameWithoutExtension(file), source.ReadText(path)!, problems);
@@ -114,10 +116,25 @@ public static class ThemeLoader
         return components;
     }
 
+    /// <summary><c>data/&lt;list&gt;.schema.json</c>, directly inside <c>data/</c>. A file that can't be read is <c>data.invalid_schema</c>.</summary>
+    private static Dictionary<string, DataSchemaFile> LoadDataSchemas(ISource source, List<Problem> problems)
+    {
+        var schemas = new Dictionary<string, DataSchemaFile>(StringComparer.Ordinal);
+        foreach (var file in source.FilesIn(DataSchemaFile.Folder, DataSchemaFile.Suffix).Order(StringComparer.Ordinal))
+        {
+            var list = file[..^DataSchemaFile.Suffix.Length];
+            var path = $"{DataSchemaFile.Folder}/{file}";
+            var schema = StrictJson.Parse<DataSchema>(source.ReadText(path)!, path, firstLine: 1, ProblemCodes.DataInvalidSchema, problems);
+            schemas[list] = new DataSchemaFile(list, path, schema);
+        }
+
+        return schemas;
+    }
+
     private static Dictionary<string, string> LoadSnippets(ISource source)
     {
         var snippets = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in source.LiquidFilesIn("snippets").Order(StringComparer.Ordinal))
+        foreach (var file in source.FilesIn("snippets", ".liquid").Order(StringComparer.Ordinal))
         {
             snippets[Path.GetFileNameWithoutExtension(file)] = source.ReadText($"snippets/{file}")!;
         }
@@ -131,8 +148,8 @@ public static class ThemeLoader
         /// <summary>The file's text (UTF-8, a byte order mark honoured and dropped), or null if there is no such file.</summary>
         string? ReadText(string path);
 
-        /// <summary>Names of the <c>.liquid</c> files directly inside <paramref name="folder"/>.</summary>
-        IEnumerable<string> LiquidFilesIn(string folder);
+        /// <summary>Names of the files directly inside <paramref name="folder"/> whose names end in <paramref name="suffix"/>.</summary>
+        IEnumerable<string> FilesIn(string folder, string suffix);
 
         /// <summary>Names of the folders directly inside <paramref name="folder"/>.</summary>
         IEnumerable<string> FoldersIn(string folder);
@@ -149,11 +166,11 @@ public static class ThemeLoader
             return File.Exists(file) ? File.ReadAllText(file) : null;
         }
 
-        public IEnumerable<string> LiquidFilesIn(string folder)
+        public IEnumerable<string> FilesIn(string folder, string suffix)
         {
             var directory = Path.Combine(root, folder);
             return Directory.Exists(directory)
-                ? Directory.EnumerateFiles(directory, "*.liquid", SearchOption.TopDirectoryOnly).Select(file => Path.GetFileName(file))
+                ? Directory.EnumerateFiles(directory, "*" + suffix, SearchOption.TopDirectoryOnly).Select(file => Path.GetFileName(file))
                 : [];
         }
 
@@ -186,8 +203,8 @@ public static class ThemeLoader
             return reader.ReadToEnd();
         }
 
-        public IEnumerable<string> LiquidFilesIn(string folder) =>
-            Under(folder).Where(rest => !rest.Contains('/') && rest.EndsWith(".liquid", StringComparison.OrdinalIgnoreCase));
+        public IEnumerable<string> FilesIn(string folder, string suffix) =>
+            Under(folder).Where(rest => !rest.Contains('/') && rest.EndsWith(suffix, StringComparison.OrdinalIgnoreCase));
 
         public IEnumerable<string> FoldersIn(string folder) =>
             Under(folder).Where(rest => rest.Contains('/')).Select(rest => rest[..rest.IndexOf('/')]).Distinct(StringComparer.Ordinal);
