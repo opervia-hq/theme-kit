@@ -196,6 +196,17 @@ If present, `data` must have:
 | `key` | Required when `mode` is `record`; the record property to look up by, e.g. `slug`. |
 | `pageSize` | Optional; at least 1. |
 
+#### Record keys
+
+A `record` layout shows the first record in `data.source`, in list order, whose `data.key` property, **written as text**, equals the requested key exactly (case-sensitive). The requested key is `render --key`, the `<key>` in the dev server's `/<layout>/<key>`, or `render_layout`'s `key`; all three follow this rule.
+
+| Key value in the data | Written as text |
+|---|---|
+| A string | The string as it is: `"042"` is `042`, `"42.0"` is `42.0`. |
+| A number | Plain decimal form: no exponent, no `+`, no leading zeros, no trailing zeros after the point, and `-` only when it isn't zero. `42`, `42.0` and `4.2e1` are all `42`; `5e-1` is `0.5`; `1e6` is `1000000`. A number whose plain form needs more than 28 digits before or after the point (`1e300`, `1e-30`) matches nothing. |
+| `true` or `false` | `true` or `false`. |
+| Missing, `null`, an object or an array | Nothing: the record never matches. |
+
 ### Token values
 
 | Type | Accepted values |
@@ -286,7 +297,7 @@ A layout renders with these variables:
 | `site.brand` | The site's brand values |
 | `site.url` | The site's origin, e.g. `https://www.example.com`: scheme, host and optional port, no trailing slash and no path. Supplied by whatever renders the page (see below), never read from `site.json`. Empty when there is none. |
 | `records` | `list` layouts: the first `pageSize` items of the data's `data.source` list (all items without `pageSize`) |
-| `record` | `record` layouts: the first item of `data.source` whose `data.key` property equals the requested key |
+| `record` | `record` layouts: the first item of `data.source` whose `data.key` property equals the requested key (see [Record keys](#record-keys)) |
 
 Inside a section, the component's template also has `variant`, `fields` and the tag's [data arguments](#section-ids-and-arguments).
 
@@ -642,6 +653,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `fonts` | [Fonts](#fonts): `@font-face` rules for the chosen option only (default and site choices, weights and styles), fallbacks, a string option, a font token without options, and an unchosen option adding nothing. |
 | `richtext` | [Rich text](#rich-text): a `richtext` field from the site, from the schema default and inside list items, the `markdown` filter on record data, hostile Markdown (HTML, `javascript:` links, entity tricks), text outside the subset, and a filter on rich text giving encoded text. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
+| `numeric-key` | [Record keys](#record-keys): the requested key `42` finds a record whose key is the number `4.2e1`, not the string `"42.0"` before it, and the first match wins over a later `42`. |
 | `package` | The [package file](#package-file-optheme): a theme with every kind of file plus a README, `site.json`, `data.json`, `dev/` and a stray file in `layouts/`, packaged to a known SHA-256 (only the format's files, reproducible bytes) and rendered from the package. |
 | `captured-text` | Filters on `{% capture %}` output: `truncate`, `truncatewords`, `strip_html`, `upcase` and `append` work on the visible text of hostile, accented and entity-bearing values, never cut an entity, and encode their result once. |
 
