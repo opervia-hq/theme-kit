@@ -1,0 +1,11 @@
+{
+  "name": "inventory",
+  "key": "slug",
+  "fields": {
+    "slug":  { "type": "text", "required": true },
+    "year":  { "type": "number" },
+    "make":  { "type": "text" },
+    "model": { "type": "text" },
+    "price": { "type": "number" }
+  }
+}

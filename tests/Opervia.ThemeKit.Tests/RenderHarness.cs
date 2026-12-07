@@ -27,6 +27,7 @@ internal sealed class RenderHarness : IDisposable
     public TempTheme Theme { get; } = new TempTheme()
         .With("theme.json", Manifest)
         .With("components/hero/hero.schema.json", HeroSchema)
+        .With("data/inventory.schema.json", InventorySchema)
         .With("components/hero/hero.liquid", """<h1 class="{{ variant }}">{{ fields.headline }}</h1><a>{{ fields.cta }}</a>""")
         .With("snippets/card.liquid", "<p>{{ record.model }}|{{ record.price | money }}</p>")
         .With("layouts/home.liquid", """
@@ -41,6 +42,12 @@ internal sealed class RenderHarness : IDisposable
             ---
             <h2>{{ record.model }} {{ record.price | money }}</h2>
             """);
+
+    /// <summary>The schema for <see cref="Inventory"/>, so the harness's layouts read a described list (decision 0006).</summary>
+    public const string InventorySchema = """
+        { "name": "inventory", "key": "slug",
+          "fields": { "slug": { "type": "text", "required": true }, "model": { "type": "text" }, "price": { "type": "number" } } }
+        """;
 
     public static JsonObject Inventory() => JsonNode.Parse("""
         { "inventory": [

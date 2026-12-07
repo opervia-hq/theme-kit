@@ -13,6 +13,7 @@ This file is the reference for a theme package, the site and data files it rende
 ├── components/<name>/<name>.liquid    a component's template
 ├── components/<name>/<name>.schema.json   a component's fields and variants
 ├── snippets/<name>.liquid             optional: partials for {% render %}
+├── data/<list>.schema.json            optional: what a record in a data list holds
 └── assets/                            optional: theme.css, images, fonts
 ```
 
@@ -22,7 +23,7 @@ Names come from file and folder names: `layouts/home.liquid` is the layout `home
 
 A theme leaves a developer's machine as one file, written by [`opervia-theme package`](#command-line) (decision 0005). `validate`, `render`, `dev` and the MCP server read it wherever they take a theme folder, and check it exactly as packaged.
 
-**Contents.** Exactly the files the format defines: `theme.json`, the `.liquid` files directly inside `layouts/` and `snippets/`, each component's `<name>.liquid` and `<name>.schema.json`, and every file under `assets/`. Never a README, `site.json`, data files, `dev/` or any other file. Symbolic links and junctions are refused (`package.unsafe_path`), never followed.
+**Contents.** Exactly the files the format defines: `theme.json`, the `.liquid` files directly inside `layouts/` and `snippets/`, each component's `<name>.liquid` and `<name>.schema.json`, the [data schemas](#data-schemas) (`.schema.json` files directly inside `data/`), and every file under `assets/`. Never a README, `site.json`, data files, `dev/` or any other file. Symbolic links and junctions are refused (`package.unsafe_path`), never followed.
 
 **The file** is a zip archive named `<name>-<version>.optheme`, from `theme.json`'s `name` and `version` (characters other than ASCII letters, digits, `.`, `_` and `-` become `-`; leading dots and hyphens are dropped). At its root, next to the theme's files, is `package.json`:
 
@@ -206,6 +207,53 @@ A `record` layout shows the first record in `data.source`, in list order, whose 
 | A number | Plain decimal form: no exponent, no `+`, no leading zeros, no trailing zeros after the point, and `-` only when it isn't zero. `42`, `42.0` and `4.2e1` are all `42`; `5e-1` is `0.5`; `1e6` is `1000000`. A number whose plain form needs more than 28 digits before or after the point (`1e300`, `1e-30`) matches nothing. |
 | `true` or `false` | `true` or `false`. |
 | Missing, `null`, an object or an array | Nothing: the record never matches. |
+
+### Data schemas
+
+A theme may say what a record in each data list holds, in `data/<list>.schema.json`, where `<list>` is the name layouts use in `data.source` (`"source": "properties"` → `data/properties.schema.json`). Schemas are optional and change nothing that renders: values are still untrusted and rendered exactly as without them. They are a contract and a check (decision 0006). A layout that reads a list with no schema is `data.missing_schema`, a warning.
+
+```json
+{
+  "name": "properties",
+  "key": "slug",
+  "fields": {
+    "slug":        { "type": "text", "required": true },
+    "title":       { "type": "text", "required": true, "maxLength": 120 },
+    "status":      { "type": "choice", "options": ["for-sale", "for-rent", "sold"] },
+    "price":       { "type": "number" },
+    "listed":      { "type": "date" },
+    "description": { "type": "markdown" },
+    "address":     { "type": "object", "fields": { "street": { "type": "text" }, "city": { "type": "text" } } },
+    "photos":      { "type": "list", "item": { "type": "image" } }
+  }
+}
+```
+
+| Key | Rule |
+|---|---|
+| `name` | Required: the file name without `.schema.json`. |
+| `key` | Optional: the field `record` layouts look records up by. It must be a `text` or `number` field, and every `record` layout reading this list must use it as `data.key`. |
+| `fields` | The record's fields by name. |
+
+A field has a `type` and, optionally, `required` (`true` or `false`, default `false`). Types:
+
+| Type | Value | Extra keys |
+|---|---|---|
+| `text` | A string | `maxLength`: at least 1 |
+| `markdown` | A string of the Markdown subset (see [Rich text](#rich-text)) | |
+| `number` | A number | |
+| `boolean` | `true` or `false` | |
+| `choice` | One of `options` | `options`: required, non-empty |
+| `link` | A [safe URL](#links-and-styles) | |
+| `image` | `{ "url", "alt", "width", "height" }` | |
+| `color` | A [color](#token-values) | |
+| `date` | An ISO 8601 date or date-time, as a string | |
+| `object` | An object | `fields`: required, at least one |
+| `list` | An array | `item`: required, one field definition of any type |
+
+**Nesting:** at most two levels of `object` and `list` below the record. A record field may be an `object` or a `list`; the fields of that object, or of its list item, may be one more `object` or `list` whose fields are simple types. A list of objects counts as one level. Anything deeper is `data.nesting_too_deep`.
+
+`data/` holds only schema files; sample data (`data.json`, `dev/`) stays outside it. Any other problem in a schema file is `data.invalid_schema`.
 
 ### Token values
 
@@ -601,6 +649,9 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | Code | Raised when | Path |
 |---|---|---|
 | `data.invalid_json` | The data file cannot be read as JSON (see [JSON files](#json-files)), or is not a JSON object. | the data file, with line when known |
+| `data.invalid_schema` | A data schema (`data/<list>.schema.json`) can't be read as JSON, or breaks a rule: `name` isn't the file name, a type isn't a data field type, `choice` without `options`, `maxLength` below 1, `object` without `fields`, `list` without `item`, or a `key` that isn't a `text` or `number` field. Also: a `record` layout's `data.key` differs from its list's schema `key`. | the schema file, or the layout |
+| `data.nesting_too_deep` | A data schema nests `object` and `list` fields more than two levels below the record. | the schema file |
+| `data.missing_schema` | **Warning.** A layout reads a list (`data.source`) that has no `data/<list>.schema.json`. | the layout |
 
 ### Render
 

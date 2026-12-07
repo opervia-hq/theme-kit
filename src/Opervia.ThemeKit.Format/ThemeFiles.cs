@@ -3,7 +3,7 @@ namespace Opervia.ThemeKit.Format;
 /// <summary>
 /// The files of a theme that the format defines, read into memory: <c>theme.json</c>, the <c>.liquid</c> files directly
 /// inside <c>layouts/</c> and <c>snippets/</c>, each component's <c>&lt;name&gt;.liquid</c> and
-/// <c>&lt;name&gt;.schema.json</c>, and everything in <c>assets/</c>. Nothing else in the theme folder (a README,
+/// <c>&lt;name&gt;.schema.json</c>, the <c>.schema.json</c> files directly inside <c>data/</c>, and everything in <c>assets/</c>. Nothing else in the theme folder (a README,
 /// <c>site.json</c>, data files, <c>dev/</c>) is included. Paths are relative to the theme root, use forward slashes,
 /// and are kept in ordinal order. This is exactly what a package holds.
 /// </summary>
@@ -81,6 +81,14 @@ public sealed class ThemeFiles
                     AddFile($"components/{name}/{name}.liquid");
                     AddFile($"components/{name}/{name}.schema.json");
                 }
+            }
+        }
+
+        if (Folder(DataSchemaFile.Folder) is { } data)
+        {
+            foreach (var file in Directory.EnumerateFiles(data, "*" + DataSchemaFile.Suffix, SearchOption.TopDirectoryOnly).Order(StringComparer.Ordinal))
+            {
+                AddFile($"{DataSchemaFile.Folder}/{Path.GetFileName(file)}");
             }
         }
 

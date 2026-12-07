@@ -130,3 +130,11 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 60. **Only `.optheme` paths are read as packages.** A zip with any other extension is "a file, not a theme folder" (usage error), so a typo can't make the CLI open an unrelated archive.
 61. **`package.json` escapes only what JSON requires.** The first writer used .NET's default HTML-safe escaping, which wrote base64's `+` as `+`. That is valid JSON but hard for another implementation to reproduce byte for byte, so it was changed before any package was released. The spec now says how to reproduce the bytes.
 62. **A package conformance case pins `themeKit`.** `request.json`'s `package` gives the `themeKit` value to write, so the expected SHA-256 doesn't change with every Theme Kit release. The case also renders from the package, so "check it exactly as packaged" is part of the contract.
+
+## Data schemas (decision 0006)
+
+63. **Existing conformance cases list `data.missing_schema`.** Their themes read lists without schemas, so each `request.json` now expects the warning. Their themes and `expected.html` are unchanged, which shows the freeze rule: an old theme stays valid and gains only a warning. New cases (`package`) carry schemas.
+64. **Schemas go into packages with this change**, not later: a package must load exactly as its folder did, and without them a packaged theme would warn where its folder didn't. `package` refusing a missing schema comes separately.
+65. **Other files in `data/` are ignored**, like any other file the format doesn't define, and so is a `.schema.json` in a folder below `data/`. They are neither loaded nor packaged.
+66. **`maxLength` must be at least 1**, as `maxItems` must in component schemas. Keys that don't apply to a type (`options` on `text`) are ignored, like unknown keys elsewhere (see 1).
+67. **A list of objects is one level**, so `photos: list of image` and `rooms: list of { name, size }` are both one level, and each may hold one more `object` or `list`.

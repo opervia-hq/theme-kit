@@ -39,7 +39,7 @@ public class FormatSpecTests
         Assert.That(warnings, Is.EquivalentTo(new[]
         {
             ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle, ProblemCodes.SiteListTooLong,
-            ProblemCodes.SiteUnknownField, ProblemCodes.DefaultsUnknownField,
+            ProblemCodes.SiteUnknownField, ProblemCodes.DefaultsUnknownField, ProblemCodes.DataMissingSchema,
         }));
         Assert.That(FormatSpec.Explain(ProblemCodes.TemplateUnsafeUrl)!.RaisedWhen, Does.StartWith("An output starts"), "the **Warning.** marker is removed");
     }

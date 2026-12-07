@@ -36,7 +36,135 @@ public static class ThemeValidator
         CheckComponents(theme, problems);
         CheckDefaults(theme, problems);
         CheckLayouts(theme, problems);
+        CheckDataSchemas(theme, problems);
         return problems;
+    }
+
+    /// <summary>
+    /// <c>data/&lt;list&gt;.schema.json</c> files (decision 0006), and how layouts use them. A layout reading a list with no
+    /// schema is a warning: schemas are new in 1.0, so every theme valid before stays valid.
+    /// </summary>
+    private static void CheckDataSchemas(Theme theme, List<Problem> problems)
+    {
+        foreach (var file in theme.DataSchemas.Values)
+        {
+            if (file.Schema is not { } schema)
+            {
+                continue; // Couldn't be read: already data.invalid_schema.
+            }
+
+            if (schema.Name != file.List)
+            {
+                Add(problems, file.Path, ProblemCodes.DataInvalidSchema, $"\"name\" must be \"{file.List}\" (the file name), found \"{schema.Name}\".");
+            }
+
+            foreach (var (name, field) in schema.Fields)
+            {
+                CheckDataField(file.Path, name, field, level: 0, problems);
+            }
+
+            if (schema.Key is { } key)
+            {
+                if (!schema.Fields.TryGetValue(key, out var keyField))
+                {
+                    Add(problems, file.Path, ProblemCodes.DataInvalidSchema, $"\"key\" is \"{key}\", but there is no such field.");
+                }
+                else if (keyField.Type is not ("text" or "number"))
+                {
+                    Add(problems, file.Path, ProblemCodes.DataInvalidSchema, $"\"key\" field \"{key}\" must be of type text or number, found \"{keyField.Type}\".");
+                }
+            }
+        }
+
+        foreach (var layout in theme.Layouts.Values.OrderBy(l => l.Path, StringComparer.Ordinal))
+        {
+            if (layout.FrontMatter.Data is not { Source: { Length: > 0 } source } data)
+            {
+                continue;
+            }
+
+            if (!theme.DataSchemas.TryGetValue(source, out var file))
+            {
+                problems.Add(new Problem(layout.Path, ProblemCodes.DataMissingSchema, $"Layout reads the list \"{source}\", which has no {DataSchemaFile.Folder}/{source}{DataSchemaFile.Suffix} to say what its records hold.", ProblemSeverity.Warning));
+            }
+            else if (data.Mode == "record" && file.Schema?.Key is { } schemaKey && data.Key is { } layoutKey && layoutKey != schemaKey)
+            {
+                Add(problems, layout.Path, ProblemCodes.DataInvalidSchema, $"\"data.key\" is \"{layoutKey}\", but {file.Path} says records are looked up by \"{schemaKey}\".");
+            }
+        }
+    }
+
+    /// <param name="name">The field's path in the schema, e.g. <c>address.city</c> or <c>photos[]</c> for a list item.</param>
+    /// <param name="level">How many <c>object</c>/<c>list</c> fields enclose this one; record fields are level 0.</param>
+    private static void CheckDataField(string path, string name, DataField field, int level, List<Problem> problems)
+    {
+        if (field.Type is not { } type || !DataSchemaFile.Types.Contains(type))
+        {
+            Add(problems, path, ProblemCodes.DataInvalidSchema, $"Field \"{name}\": type must be one of {string.Join(", ", DataSchemaFile.Types)}, found \"{field.Type}\".");
+            return;
+        }
+
+        if (type == "choice" && field.Options is not { Count: > 0 })
+        {
+            Add(problems, path, ProblemCodes.DataInvalidSchema, $"Field \"{name}\": choice fields need a non-empty \"options\" list.");
+        }
+
+        if (field.MaxLength is < 1)
+        {
+            Add(problems, path, ProblemCodes.DataInvalidSchema, $"Field \"{name}\": \"maxLength\" must be at least 1, found {field.MaxLength}.");
+        }
+
+        if (!DataSchemaFile.IsContainer(type))
+        {
+            return;
+        }
+
+        if (level >= DataSchemaFile.MaxNesting)
+        {
+            Add(problems, path, ProblemCodes.DataNestingTooDeep, $"Field \"{name}\": this {type} would be a third level of object or list below the record; at most {DataSchemaFile.MaxNesting} are allowed. Flatten it.");
+            return;
+        }
+
+        if (type == "object")
+        {
+            if (field.Fields is not { Count: > 0 } fields)
+            {
+                Add(problems, path, ProblemCodes.DataInvalidSchema, $"Field \"{name}\": object fields need \"fields\" with at least one field.");
+                return;
+            }
+
+            foreach (var (child, childField) in fields)
+            {
+                CheckDataField(path, $"{name}.{child}", childField, level + 1, problems);
+            }
+
+            return;
+        }
+
+        if (field.Item is not { } item)
+        {
+            Add(problems, path, ProblemCodes.DataInvalidSchema, $"Field \"{name}\": list fields need an \"item\": one field definition.");
+            return;
+        }
+
+        // A list of objects is one level: the object's fields sit at the list's level, as an object's fields do.
+        if (item.Type == "object")
+        {
+            if (item.Fields is not { Count: > 0 } itemFields)
+            {
+                Add(problems, path, ProblemCodes.DataInvalidSchema, $"Field \"{name}[]\": object fields need \"fields\" with at least one field.");
+                return;
+            }
+
+            foreach (var (child, childField) in itemFields)
+            {
+                CheckDataField(path, $"{name}[].{child}", childField, level + 1, problems);
+            }
+        }
+        else
+        {
+            CheckDataField(path, $"{name}[]", item, level + 1, problems);
+        }
     }
 
     private static void CheckManifest(ThemeManifest manifest, List<Problem> problems)
