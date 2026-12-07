@@ -67,6 +67,7 @@ public static class ProblemCodes
     // Warnings raised when a theme is compiled.
     public const string TemplateUnsafeUrl = "template.unsafe_url";
     public const string TemplateDataInStyle = "template.data_in_style";
+    public const string TemplateUndeclaredField = "template.undeclared_field";
 
     // Raised when a data file is read.
     public const string DataInvalidJson = "data.invalid_json";

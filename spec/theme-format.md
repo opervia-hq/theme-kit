@@ -265,6 +265,15 @@ A field has a `type` and, optionally, `required` (`true` or `false`, default `fa
 
 Objects and list items are checked to the bottom. A problem's path is the data file's name, `#`, then the value's path: `data.json#properties[2].price`, `data.json#properties[0].address.city`, `data.json#properties[1].photos[3]`. `package` runs the same checks as `validate` and still writes the package.
 
+#### Template reads
+
+Compiling a theme also checks the fields its templates read against the schemas, as `template.undeclared_field` warnings at the template and line:
+
+- In a `record` layout, `record.x`; in a `list` layout, `records[0].x`, `records.first.x`, `records.last.x` and a loop variable's `.x` (`{% for car in records %}{{ car.x }}`).
+- The same values passed on: a section's arguments (`{% section "card", car: car %}`), which the component sees along with its caller's `record` or `records`; and a snippet's arguments (`{% render "card", car: car %}`, `with … as`, `for … as`), which are all a snippet sees.
+- Below the record: an `object`'s fields, a `list`'s items (`[0]`, `first`, `last`, a loop variable; `size` is allowed), and an `image`'s `url`, `alt`, `width` and `height`. Names read below a simple value (`record.title.size`) aren't checked.
+
+Dynamic access isn't checked: `record[name]`, and anything after it. Neither is a variable set by `assign` or `capture`, or a list with no schema.
 ### Token values
 
 | Type | Accepted values |
@@ -636,6 +645,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
 | `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`, `asset_url` or `absolute_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
 | `template.data_in_style` | **Warning.** An output is inside a `style="…"` attribute or a `<style>` element. Values reach CSS only through tokens and `{% theme_styles %}`. | the template, with line |
+| `template.undeclared_field` | **Warning.** A template reads a field of a data record that the list's [data schema](#data-schemas) doesn't declare: `record.x` in a `record` layout, `records[0].x` or a loop variable's `.x` in a `list` layout, or the same through a section's or snippet's argument. Also a name an `image` doesn't have, or a name read from a `list` other than an item, `first`, `last` or `size`. Dynamic access (`record[name]`) isn't checked. | the template, with line |
 
 ### Site values
 

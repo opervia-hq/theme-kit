@@ -45,7 +45,7 @@ public class TemplateEngineTests
         var analysis = Engine.Analyze(Compile("{% section 'hero' %}\n{% for r in records %}\n  {% render 'card', record: r %}{% section \"cta\" %}\n{% endfor %}", firstLine: 4));
 
         Assert.That(analysis.Sections.Select(s => (s.Name, s.Line)), Is.EqualTo(new[] { ("hero", (int?)4), ("cta", 6) }));
-        Assert.That(analysis.Snippets, Is.EqualTo(new[] { new TemplateReference("card", 6) }));
+        Assert.That(analysis.Snippets.Select(s => (s.Name, s.Line)), Is.EqualTo(new[] { ("card", (int?)6) }));
     }
 
     private static string[] SectionsOf(string text) => Engine.Analyze(Compile(text)).Sections

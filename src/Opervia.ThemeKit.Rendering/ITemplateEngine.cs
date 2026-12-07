@@ -55,11 +55,29 @@ public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnl
 /// <param name="PlacedOutputs">
 /// Each <c>{{ … }}</c> output written where HTML gives it special meaning (see <see cref="OutputPlacement"/>), in source order.
 /// </param>
+/// <param name="DataReads">
+/// Each member read with at least one segment after its variable, in source order, with loop variables expanded
+/// (see <see cref="DataRead"/>). A dynamic index ends the path; a read whose variable is set by <c>{% assign %}</c> or
+/// <c>{% capture %}</c> before it, or that loops over something other than a variable path, isn't listed.
+/// </param>
 public sealed record TemplateAnalysis(
     IReadOnlyList<SectionReference> Sections,
     IReadOnlyList<TemplateReference> Snippets,
     IReadOnlyList<string> Variables,
-    IReadOnlyList<PlacedOutput> PlacedOutputs);
+    IReadOnlyList<PlacedOutput> PlacedOutputs,
+    IReadOnlyList<DataRead> DataReads);
+
+/// <summary>
+/// A variable path a template reads, e.g. <c>["record", "price"]</c> for <c>record.price</c>. Inside
+/// <c>{% for v in records %}</c>, <c>v.price</c> is <c>["records", "[]", "price"]</c>: <see cref="Item"/> stands for one
+/// item of a list, as does a number index (<c>records[0]</c>). A quoted index is a name: <c>record["price"]</c>.
+/// </summary>
+/// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
+public sealed record DataRead(IReadOnlyList<string> Path, int? Line)
+{
+    /// <summary>One item of a list: a loop variable, or a number index.</summary>
+    public const string Item = "[]";
+}
 
 /// <summary>Where in the HTML an output is written, judged from the template's literal text around it.</summary>
 public enum OutputPlacement
@@ -87,16 +105,24 @@ public enum OutputPlacement
 /// </param>
 public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line, IReadOnlyList<string>? AssignFilters = null);
 
-/// <summary>A named reference in a template.</summary>
+/// <summary>A named reference in a template: a <c>{% render "name" %}</c>.</summary>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
-public sealed record TemplateReference(string Name, int? Line);
+/// <param name="Bindings">
+/// The variables it passes whose values are variable paths (as in <see cref="DataRead"/>), by the name the snippet sees:
+/// <c>record: v</c>, <c>with v as car</c>, or <c>for records as car</c> (one item). Null when the engine can't tell.
+/// </param>
+public sealed record TemplateReference(string Name, int? Line, IReadOnlyDictionary<string, IReadOnlyList<string>>? Bindings = null);
 
 /// <summary>A <c>{% section "name", id: "home-latest", vehicle: v %}</c> tag.</summary>
 /// <param name="Name">The component name when it is written as a quoted string, or null when it is computed.</param>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
 /// <param name="Arguments">The argument names, in source order, <c>id</c> included, e.g. <c>["id", "vehicle"]</c>.</param>
 /// <param name="Id">The <c>id</c> argument when it is a quoted string; null when there is none or it is computed.</param>
-public sealed record SectionReference(string? Name, int? Line, IReadOnlyList<string> Arguments, string? Id = null);
+/// <param name="Bindings">
+/// The arguments whose values are variable paths (as in <see cref="DataRead"/>), by name, e.g. <c>vehicle</c> →
+/// <c>["records", "[]"]</c>. Null when the engine can't tell.
+/// </param>
+public sealed record SectionReference(string? Name, int? Line, IReadOnlyList<string> Arguments, string? Id = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? Bindings = null);
 
 /// <summary>Everything one render needs. The engine reads nothing else.</summary>
 /// <param name="Model">The template's variables; untrusted data, only JSON (AGENTS.md §6.5).</param>

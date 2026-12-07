@@ -46,7 +46,9 @@ internal sealed class RenderHarness : IDisposable
     /// <summary>The schema for <see cref="Inventory"/>, so the harness's layouts read a described list (decision 0006).</summary>
     public const string InventorySchema = """
         { "name": "inventory", "key": "slug",
-          "fields": { "slug": { "type": "text", "required": true }, "model": { "type": "text" }, "price": { "type": "number" } } }
+          "fields": { "slug": { "type": "text", "required": true }, "model": { "type": "text" }, "price": { "type": "number" },
+                      "link": { "type": "text" }, "photo": { "type": "text" }, "scheme": { "type": "text" },
+                      "other": { "type": "text" }, "color": { "type": "text" } } }
         """;
 
     public static JsonObject Inventory() => JsonNode.Parse("""
@@ -112,10 +114,19 @@ internal sealed class RenderHarness : IDisposable
         return result.Theme!;
     }
 
+    private readonly HashSet<string> allowed = new(StringComparer.Ordinal);
+
+    /// <summary>Lets <see cref="Compile"/> accept problems with this code, for a test that causes them on purpose.</summary>
+    public RenderHarness Allowing(string code)
+    {
+        allowed.Add(code);
+        return this;
+    }
+
     public ThemeRenderer Compile(RenderLimits? limits = null)
     {
         var compiled = ThemeRenderer.Compile(Load(), limits is null ? null : TemplateEngine.Create(limits));
-        Assert.That(compiled.Problems, Is.Empty, "the test theme should compile");
+        Assert.That(compiled.Problems.Where(p => !allowed.Contains(p.Code)), Is.Empty, "the test theme should compile");
         return compiled.Renderer!;
     }
 

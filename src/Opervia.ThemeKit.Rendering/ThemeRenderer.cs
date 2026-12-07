@@ -50,7 +50,7 @@ public sealed class ThemeRenderer
     /// <c>template.too_large</c>, <c>layout.unknown_section</c>, <c>layout.invalid_section_id</c>,
     /// <c>layout.reserved_section_argument</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
     /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c>,
-    /// <c>template.data_in_style</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
+    /// <c>template.data_in_style</c>, <c>template.undeclared_field</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
     /// </summary>
     public static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
@@ -82,9 +82,10 @@ public sealed class ThemeRenderer
             compiled.Partials[$"components/{name}"] = component;
         }
 
+        var analyses = new Dictionary<ICompiledTemplate, TemplateAnalysis>(ReferenceEqualityComparer.Instance);
         foreach (var template in compiled.Layouts.Values.Concat(compiled.Components.Values).Concat(compiled.Partials.Values).Distinct())
         {
-            var analysis = engine.Analyze(template);
+            var analysis = analyses[template] = engine.Analyze(template);
             foreach (var section in analysis.Sections)
             {
                 CheckSection(theme, At(template, section.Line), section, compiled.SectionIds, problems);
@@ -105,6 +106,7 @@ public sealed class ThemeRenderer
         }
 
         CheckDefaultsKeys(theme, compiled.SectionIds, problems);
+        problems.AddRange(UndeclaredFields.Find(theme, compiled.Layouts, compiled.Components, compiled.Partials, analyses));
 
         return problems.Any(p => p.IsError)
             ? new RendererCompileResult(null, problems)
