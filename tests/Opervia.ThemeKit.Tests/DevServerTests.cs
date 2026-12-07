@@ -358,6 +358,12 @@ public class DevServerTests
     [TestCase("/assets/..%5ctheme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot dot, encoded backslash)")]
     [TestCase("/assets/img/../../theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(two levels)")]
     [TestCase("/assets/./../theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot then dot dot)")]
+    // A backslash is never a way out, on any OS: a segment containing one is refused, encoded or not.
+    [TestCase("/assets/a%5c..%5c..%5ctheme.json", TestName = "Raw_asset_paths_outside_assets_are_404(folder then out, encoded backslash)")]
+    [TestCase("/assets/assets%5c..%5c..%5ctheme.json", TestName = "Raw_asset_paths_outside_assets_are_404(assets then out, encoded backslash)")]
+    [TestCase("/assets/..\\theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(dot dot, backslash)")]
+    [TestCase("/assets/a\\..\\..\\theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(folder then out, backslash)")]
+    [TestCase("/assets/assets\\..\\..\\theme.json", TestName = "Raw_asset_paths_outside_assets_are_404(assets then out, backslash)")]
     public async Task Raw_asset_paths_outside_assets_are_404(string target)
     {
         var secret = ThemeJsonOnDisk;

@@ -23,6 +23,8 @@ internal sealed class ThemeFolder
     /// The full path of <paramref name="relativePath"/> inside the theme folder. Refused (as a tool error): an absolute
     /// or rooted path, a path that leads outside the folder (for example through <c>..</c>), and a path through a link
     /// (symbolic link or junction), even one that stays inside, because its target can change.
+    /// A backslash is a separator on every OS, and a drive prefix (<c>C:</c>) is rooted on every OS, so a path is
+    /// refused or accepted the same way on Windows, Linux and macOS.
     /// </summary>
     /// <param name="what">What the path is for, used in the error, e.g. <c>site</c>.</param>
     /// <exception cref="McpException">The path is refused.</exception>
@@ -33,12 +35,13 @@ internal sealed class ThemeFolder
             throw Refused(what, relativePath, "it is empty or contains a NUL character");
         }
 
-        if (Path.IsPathRooted(relativePath) || relativePath.StartsWith('/') || relativePath.StartsWith('\\'))
+        var path = relativePath.Replace('\\', '/');
+        if (Path.IsPathRooted(path) || path.StartsWith('/') || HasDrivePrefix(path))
         {
             throw Refused(what, relativePath, "it must be relative to the theme folder, e.g. site.json");
         }
 
-        var full = Path.GetFullPath(Path.Combine(Root, relativePath));
+        var full = Path.GetFullPath(Path.Combine(Root, path));
         if (!full.StartsWith(Root + Path.DirectorySeparatorChar, PathComparison))
         {
             throw Refused(what, relativePath, "it leads outside the theme folder");
@@ -58,6 +61,8 @@ internal sealed class ThemeFolder
 
     /// <summary>The theme-relative path of a full path inside the folder, with forward slashes.</summary>
     public string Relative(string fullPath) => Path.GetRelativePath(Root, fullPath).Replace('\\', '/');
+
+    private static bool HasDrivePrefix(string path) => path.Length >= 2 && char.IsAsciiLetter(path[0]) && path[1] == ':';
 
     private static McpException Refused(string what, string path, string reason) =>
         new($"{what} \"{path}\" was refused: {reason}. Tools only read and write inside the theme folder this server was started with.");
