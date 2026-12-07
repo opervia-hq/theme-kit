@@ -194,6 +194,28 @@ public class ThemeRendererTests
         Assert.That(problems[0].Message, Does.Contain("\"home-top\" places component \"hero\""));
     }
 
+    [Test]
+    public async Task Defaults_unknown_field_for_a_section_id_warns_when_compiling_and_keeps_the_value()
+    {
+        // Only compiling knows that "home-top" places hero, so this is found by Compile, not by the validator.
+        using var harness = new RenderHarness()
+            .With("theme.json", RenderHarness.Manifest.Replace("\"defaults\": {", "\"defaults\": { \"home-top\": { \"fields\": { \"headline\": \"Id\", \"tagline\": \"T\" } },", StringComparison.Ordinal))
+            .With("components/hero/hero.liquid", "<h1>{{ fields.headline }}</h1><p>{{ fields.tagline }}</p>")
+            .WithLayout("{% section 'hero', id: 'home-top' %}");
+        var theme = harness.Load();
+
+        var compiled = ThemeRenderer.Compile(theme);
+
+        Assert.That(Codes(compiled.Problems), Is.EqualTo(new[] { ("theme.json", ProblemCodes.DefaultsUnknownField) }));
+        Assert.That(compiled.Problems[0].Severity, Is.EqualTo(ProblemSeverity.Warning));
+        Assert.That(compiled.Problems[0].Message, Does.StartWith("defaults.home-top.fields.tagline: component \"hero\" has no field \"tagline\" (its fields: headline, cta)."));
+        Assert.That(compiled.Renderer, Is.Not.Null, "a warning doesn't stop the theme from rendering");
+
+        var site = SiteResolver.Resolve(theme, SiteConfig.Empty, sectionIds: compiled.Renderer!.SectionIds).Site;
+        var html = (await compiled.Renderer.RenderAsync("t", site, new System.Text.Json.Nodes.JsonObject())).Html;
+        Assert.That(html, Is.EqualTo("<h1>Id</h1><p>T</p>"), "the value still reaches the template, as before the warning");
+    }
+
     // Render: section ids and data arguments, end to end
 
     [Test]

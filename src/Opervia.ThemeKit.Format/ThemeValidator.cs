@@ -237,9 +237,20 @@ public static class ThemeValidator
                 continue;
             }
 
-            if (values.Variant is { } variant && component.Schema is { } schema && !schema.Variants.Contains(variant))
+            if (component.Schema is not { } schema)
+            {
+                continue;
+            }
+
+            if (values.Variant is { } variant && !schema.Variants.Contains(variant))
             {
                 Add(problems, Manifest, ProblemCodes.DefaultsUnknownVariant, $"defaults.{section}: component \"{section}\" has no variant \"{variant}\".");
+            }
+
+            // Section-id keys are checked the same way when compiling (ThemeRenderer.Compile).
+            foreach (var unknown in UnknownField.Find(schema, values.Fields))
+            {
+                problems.Add(new Problem(Manifest, ProblemCodes.DefaultsUnknownField, unknown.Message($"defaults.{section}", section), ProblemSeverity.Warning));
             }
         }
     }

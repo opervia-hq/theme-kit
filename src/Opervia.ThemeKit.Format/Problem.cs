@@ -42,6 +42,7 @@ public static class ProblemCodes
 
     public const string DefaultsUnknownSection = "defaults.unknown_section";
     public const string DefaultsUnknownVariant = "defaults.unknown_variant";
+    public const string DefaultsUnknownField = "defaults.unknown_field";
 
     public const string ComponentMissingTemplate = "component.missing_template";
     public const string ComponentMissingSchema = "component.missing_schema";
@@ -85,6 +86,7 @@ public static class ProblemCodes
     public const string SiteMissingBrand = "site.missing_brand";
     public const string SiteUnknownSection = "site.unknown_section";
     public const string SiteUnknownVariant = "site.unknown_variant";
+    public const string SiteUnknownField = "site.unknown_field";
     public const string SiteInvalidLink = "site.invalid_link";
     public const string SiteInvalidList = "site.invalid_list";
     public const string SiteListTooLong = "site.list_too_long";

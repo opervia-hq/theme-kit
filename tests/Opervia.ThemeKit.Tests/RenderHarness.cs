@@ -49,10 +49,50 @@ internal sealed class RenderHarness : IDisposable
             { "slug": "c", "model": "Gamma", "price": 1000 } ] }
         """)!.AsObject();
 
+    private const string HeroSchemaPath = "components/hero/hero.schema.json";
+
+    /// <summary>Whether <c>theme.json</c> is still the harness's own <see cref="Manifest"/>.</summary>
+    private bool ownManifest = true;
+
     public RenderHarness With(string path, string content)
     {
         Theme.With(path, content);
+        if (path == "theme.json")
+        {
+            ownManifest = false;
+        }
+        else if (path == HeroSchemaPath && ownManifest)
+        {
+            KeepOwnDefaultsValid(content);
+        }
+
         return this;
+    }
+
+    /// <summary>
+    /// The harness's <c>defaults.hero.fields.headline</c> is only valid while hero declares <c>headline</c>: a test that
+    /// swaps in a hero schema without it gets the manifest without that default, so the theme stays free of
+    /// <c>defaults.unknown_field</c>. A test that writes its own <c>theme.json</c> is left as it is.
+    /// </summary>
+    private void KeepOwnDefaultsValid(string heroSchema)
+    {
+        JsonNode? schema;
+        try
+        {
+            schema = JsonNode.Parse(heroSchema);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return; // An unreadable schema is the test's subject; the validator skips defaults for it.
+        }
+
+        var declaresHeadline = schema?["fields"] is JsonObject fields && fields.ContainsKey("headline");
+        if (!declaresHeadline)
+        {
+            var manifest = JsonNode.Parse(Manifest)!.AsObject();
+            manifest.Remove("defaults");
+            Theme.With("theme.json", manifest.ToJsonString());
+        }
     }
 
     /// <summary>Adds <c>layouts/t.liquid</c> with no front matter.</summary>
