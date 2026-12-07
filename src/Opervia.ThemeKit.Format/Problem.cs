@@ -109,4 +109,6 @@ public static class ProblemCodes
     public const string PackageMissingEntry = "package.missing_entry";
     public const string PackageUnsafePath = "package.unsafe_path";
     public const string PackageTooLarge = "package.too_large";
+    public const string PackageMissingDataSchema = "package.missing_data_schema";
+    public const string PackageUndeclaredField = "package.undeclared_field";
 }

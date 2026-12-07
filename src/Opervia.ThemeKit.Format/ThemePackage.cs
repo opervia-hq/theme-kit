@@ -57,6 +57,21 @@ public static partial class ThemePackage
     /// <summary><c>sha256-</c> followed by the base64 SHA-256 of <paramref name="content"/>.</summary>
     public static string Hash(ReadOnlySpan<byte> content) => HashPrefix + Convert.ToBase64String(SHA256.HashData(content));
 
+    /// <summary>The warnings a package may not have, and the error each becomes when packaging (decision 0006).</summary>
+    private static readonly Dictionary<string, string> RefusedWarnings = new(StringComparer.Ordinal)
+    {
+        [ProblemCodes.DataMissingSchema] = ProblemCodes.PackageMissingDataSchema,
+        [ProblemCodes.TemplateUndeclaredField] = ProblemCodes.PackageUndeclaredField,
+    };
+
+    /// <summary>
+    /// A theme's problems as packaging sees them: <c>data.missing_schema</c> becomes the error
+    /// <c>package.missing_data_schema</c> and <c>template.undeclared_field</c> the error <c>package.undeclared_field</c>, at
+    /// the same path and with the same message. Every other problem is kept as it is. A package must say what data it reads.
+    /// </summary>
+    public static IReadOnlyList<Problem> Refusals(IEnumerable<Problem> problems) =>
+        problems.Select(p => RefusedWarnings.TryGetValue(p.Code, out var code) ? new Problem(p.Path, code, p.Message) : p).ToList();
+
     /// <summary>The package's bytes. The caller validates the theme first; this only packs it.</summary>
     /// <param name="manifest">The theme's validated <c>theme.json</c>: its name, version and format version go into <c>package.json</c>.</param>
     /// <param name="themeKitVersion">The Theme Kit version that made the package, written as <c>themeKit</c>.</param>

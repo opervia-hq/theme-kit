@@ -273,7 +273,8 @@ Compiling a theme also checks the fields its templates read against the schemas,
 - The same values passed on: a section's arguments (`{% section "card", car: car %}`), which the component sees along with its caller's `record` or `records`; and a snippet's arguments (`{% render "card", car: car %}`, `with … as`, `for … as`), which are all a snippet sees.
 - Below the record: an `object`'s fields, a `list`'s items (`[0]`, `first`, `last`, a loop variable; `size` is allowed), and an `image`'s `url`, `alt`, `width` and `height`. Names read below a simple value (`record.title.size`) aren't checked.
 
-Dynamic access isn't checked: `record[name]`, and anything after it. Neither is a variable set by `assign` or `capture`, or a list with no schema.
+Dynamic access isn't checked: `record[name]`, and anything after it. Neither is a variable set by `assign` or `capture`, or a list with no schema. `package` refuses a theme with an undeclared read (`package.undeclared_field`) or a list without a schema (`package.missing_data_schema`).
+
 ### Token values
 
 | Type | Accepted values |
@@ -508,7 +509,7 @@ opervia-theme package <theme> [--out <folder>]
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. It also checks [sample data](#sample-data) against the theme's data schemas: `--data <file>`, or else the theme folder's `data.json`, or else its `dev/data.json`. Those problems are warnings. A `--data` file that can't be read is `data.invalid_json` (exit `1`); the theme folder's own file that can't be read is left unchecked, with a note on standard error, because it isn't part of the theme. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 | `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
-| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Package file](#package-file-optheme), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`; more than 9,999 files or 50,000,000 bytes in all is `package.too_large`. |
+| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Package file](#package-file-optheme), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A list read without a data schema is `package.missing_data_schema`, and a template reading a field its schema doesn't declare is `package.undeclared_field`: both errors, where `validate` only warns. A symbolic link or junction anywhere in those files is `package.unsafe_path`; more than 9,999 files or 50,000,000 bytes in all is `package.too_large`. |
 
 `validate`, `render` and `dev` also take a `.optheme` package wherever they take a theme folder. The package is checked as a package first (see [Package](#package) problems); a package that breaks any of those rules is refused whole and nothing in it is read. Then its theme is checked and rendered exactly as packaged. With a package, `dev` reads no `site.json` or `data.json` unless `--site` or `--data` names one, and serves `/assets/…` from the package.
 
@@ -691,7 +692,7 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 
 ### Package
 
-Raised by `opervia-theme package` when it writes a package, and by `validate`, `render`, `dev` and the MCP server when they read one. They never come from a theme folder checked in place. A package with any of them is refused whole.
+Raised by `opervia-theme package` when it writes a package, and by `validate`, `render`, `dev` and the MCP server when they read one. They never come from a theme folder checked in place. A package with any of them is refused whole. The last two are raised only by `package`: they are the warnings `data.missing_schema` and `template.undeclared_field`, which a package may not have, at the same path and with the same message.
 
 | Code | Raised when | Path |
 |---|---|---|
@@ -701,6 +702,8 @@ Raised by `opervia-theme package` when it writes a package, and by `validate`, `
 | `package.missing_entry` | `package.json` lists a file the package has no entry for. | the listed path |
 | `package.unsafe_path` | Writing: a file the package would hold, or a folder on the way to it, is a symbolic link or junction, or its name can't be a package path (a backslash, colon or control character). Links are never followed, so a package can't take in anything outside the theme folder. Reading: an entry's path is absolute, has an empty, `.` or `..` segment, or has a backslash, colon or control character; an entry name appears more than once; or `package.json` lists such a path. | the file, folder or entry |
 | `package.too_large` | The package has more than 10,000 entries (`package.json` included), its entries add up to more than 50,000,000 bytes uncompressed, an entry holds more data than its declared size, or the file is far larger than those limits allow. Checked before anything is decompressed, so a zip bomb is refused without being expanded. `package` refuses to write a theme over the same limits. | the entry, or the package's file name |
+| `package.missing_data_schema` | `package`: a layout reads a list (`data.source`) that has no `data/<list>.schema.json`. A package says what data it reads. | the layout |
+| `package.undeclared_field` | `package`: a template reads a field its list's [data schema](#data-schemas) doesn't declare (see [Template reads](#template-reads)). | the template, with line |
 
 ## Conformance
 
