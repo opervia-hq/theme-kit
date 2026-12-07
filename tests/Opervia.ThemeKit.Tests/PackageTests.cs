@@ -128,6 +128,7 @@ public class PackageTests
 
         Assert.That(text, Does.StartWith("{\n  \"packageVersion\": 1,\n").And.EndWith("}\n"), "two-space indents, \\n line ends, final newline");
         Assert.That(text, Does.Not.Contain("\r"));
+        Assert.That(text, Does.Not.Contain("\\u"), "only what JSON requires is escaped: base64 '+' and '/' are written as they are");
         Assert.That(manifest.Select(p => p.Key), Is.EqualTo(new[] { "packageVersion", "name", "version", "formatVersion", "themeKit", "files" }));
         Assert.That(((string)manifest["name"]!, (string)manifest["version"]!, (int)manifest["formatVersion"]!), Is.EqualTo(("basic", "0.1.0", 1)));
         Assert.That((string)manifest["themeKit"]!, Does.Match(@"^\d+\.\d+\.\d+"));

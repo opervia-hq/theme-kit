@@ -55,6 +55,20 @@ public class FormatSpecTests
         Assert.That(explanation.Path, Is.EqualTo("`layouts`"));
     }
 
+    [TestCase(ProblemCodes.PackageInvalidManifest, "The package has no `package.json`")]
+    [TestCase(ProblemCodes.PackageHashMismatch, "An entry's SHA-256")]
+    [TestCase(ProblemCodes.PackageUnlistedEntry, "The package has an entry")]
+    [TestCase(ProblemCodes.PackageMissingEntry, "`package.json` lists a file")]
+    [TestCase(ProblemCodes.PackageUnsafePath, "Writing:")]
+    [TestCase(ProblemCodes.PackageTooLarge, "The package has more than 10,000 entries")]
+    public void Package_codes_are_explained_as_package_errors(string code, string start)
+    {
+        var explanation = FormatSpec.Explain(code)!;
+
+        Assert.That((explanation.Category, explanation.Severity), Is.EqualTo(("Package", ProblemSeverity.Error)));
+        Assert.That(explanation.RaisedWhen, Does.StartWith(start));
+    }
+
     [TestCase("nope.nope")]
     [TestCase("theme")]
     [TestCase("")]

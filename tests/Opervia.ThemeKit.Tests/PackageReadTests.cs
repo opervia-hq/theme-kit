@@ -547,6 +547,20 @@ public class PackageReadTests
     }
 
     [Test]
+    public async Task Mcp_explains_the_package_codes()
+    {
+        using var temp = new TempTheme();
+        await using var server = await McpServerProcess.StartAsync(WritePackage(temp, FixturePackage()));
+
+        foreach (var code in new[] { ProblemCodes.PackageInvalidManifest, ProblemCodes.PackageHashMismatch, ProblemCodes.PackageUnlistedEntry, ProblemCodes.PackageMissingEntry, ProblemCodes.PackageUnsafePath, ProblemCodes.PackageTooLarge })
+        {
+            var result = (await server.CallToolAsync("explain_problem", new JsonObject { ["code"] = code }))["structuredContent"]!;
+
+            Assert.That((result["category"]!.GetValue<string>(), result["severity"]!.GetValue<string>()), Is.EqualTo(("Package", "error")), code);
+        }
+    }
+
+    [Test]
     public async Task Mcp_refuses_a_missing_package()
     {
         var (exitCode, _, stderr) = await McpServerProcess.RunAsync("does-not-exist.optheme");
