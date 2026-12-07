@@ -37,7 +37,7 @@ internal sealed class ThemeTools(ThemeFolder folder)
 {
     public ValidateThemeResult ValidateTheme()
     {
-        var check = ThemeCheck.Run(folder.Root);
+        var check = ThemeCheck.Run(folder.Theme);
         return new ValidateThemeResult(check.IsValid, check.Errors.Count(), check.Warnings.Count(), check.Problems.Select(ToolProblem.From).ToList());
     }
 
@@ -53,7 +53,7 @@ internal sealed class ThemeTools(ThemeFolder folder)
         var siteFile = InputFile(site, SiteLoader.DefaultFileName, "site");
         var dataFile = InputFile(data, DataLoader.DefaultFileName, "data");
 
-        var check = ThemeCheck.Run(folder.Root);
+        var check = ThemeCheck.Run(folder.Theme);
         var problems = check.Problems.ToList();
         if (check.Renderer is not { } renderer)
         {
@@ -124,6 +124,11 @@ internal sealed class ThemeTools(ThemeFolder folder)
         [Description("The component name, e.g. promo-banner: lowercase letters and digits in parts joined by hyphens.")] string name,
         [Description("Variant names; the first is the default. Default: [\"default\"].")] string[]? variants = null)
     {
+        if (folder.Package is not null)
+        {
+            throw new McpException("This server was started with a theme package, which is read-only: start it with the theme folder to add components.");
+        }
+
         IReadOnlyList<ScaffoldFile> files;
         try
         {
@@ -158,6 +163,12 @@ internal sealed class ThemeTools(ThemeFolder folder)
         {
             var path = folder.Resolve(relativePath, what);
             return File.Exists(path) ? path : throw new McpException($"{what} file not found: {relativePath}");
+        }
+
+        // A package's folder is not a theme folder: its site.json, if any, isn't the theme's, so nothing is read by default.
+        if (folder.Package is not null)
+        {
+            return null;
         }
 
         var fallback = Path.Combine(folder.Root, defaultName);

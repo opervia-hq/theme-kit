@@ -396,7 +396,9 @@ opervia-theme package <theme> [--out <folder>]
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 | `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
-| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Theme package](#theme-package), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`. |
+| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Theme package](#theme-package), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`; more than 9,999 files or 50,000,000 bytes in all is `package.too_large`. |
+
+`validate`, `render` and `dev` also take a `.optheme` package wherever they take a theme folder. The package is checked as a package first (see [Package](#package) problems); a package that breaks any of those rules is refused whole and nothing in it is read. Then its theme is checked and rendered exactly as packaged. With a package, `dev` reads no `site.json` or `data.json` unless `--site` or `--data` names one, and serves `/assets/…` from the package.
 
 `render` options:
 
@@ -447,6 +449,8 @@ It answers this machine only: a connection that doesn't come from a loopback add
 ### MCP server
 
 `opervia-theme-mcp <theme>` is a local [Model Context Protocol](https://modelcontextprotocol.io) server for one theme folder, so an AI assistant can check and preview the theme it is editing. It speaks MCP over standard input and output and nothing else: no network, no commands. Like `dev`, it reads the theme again for every call. Started without a folder, or with one that doesn't exist, it prints its usage to standard error and exits `2`.
+
+Started with a `.optheme` package instead, it checks and renders the package exactly as packaged, and the theme is read-only: `scaffold_component` is refused. `site` and `data` are read only when a call names them, relative to the folder that holds the package.
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -568,11 +572,16 @@ A render that fails returns exactly one of these instead of HTML. The path is th
 
 ### Package
 
-Raised by `opervia-theme package`. They never come from `validate` on a theme folder.
+Raised by `opervia-theme package` when it writes a package, and by `validate`, `render`, `dev` and the MCP server when they read one. They never come from a theme folder checked in place. A package with any of them is refused whole.
 
 | Code | Raised when | Path |
 |---|---|---|
-| `package.unsafe_path` | A file the package would hold, or a folder on the way to it, is a symbolic link or junction, or its name can't be a package path (a backslash, colon or control character). Links are never followed, so a package can't take in anything outside the theme folder. | the file or folder |
+| `package.invalid_manifest` | The package has no `package.json` at its root, or it isn't a JSON object with `packageVersion` `1`, non-empty `name`, `version` and `themeKit` strings, a whole-number `formatVersion` and a `files` object whose values are `sha256-` and a base64 SHA-256, each path once. Also raised when the file isn't a readable zip archive at all. | `package.json`, or the package's file name |
+| `package.hash_mismatch` | An entry's SHA-256 isn't the one `package.json` lists for it, or its data can't be read (corrupt, or an unsupported compression method). | the entry |
+| `package.unlisted_entry` | The package has an entry that `package.json` doesn't list. Folder entries (a name ending in `/` with no data) are skipped. | the entry |
+| `package.missing_entry` | `package.json` lists a file the package has no entry for. | the listed path |
+| `package.unsafe_path` | Writing: a file the package would hold, or a folder on the way to it, is a symbolic link or junction, or its name can't be a package path (a backslash, colon or control character). Links are never followed, so a package can't take in anything outside the theme folder. Reading: an entry's path is absolute, has an empty, `.` or `..` segment, or has a backslash, colon or control character; an entry name appears more than once; or `package.json` lists such a path. | the file, folder or entry |
+| `package.too_large` | The package has more than 10,000 entries (`package.json` included), its entries add up to more than 50,000,000 bytes uncompressed, an entry holds more data than its declared size, or the file is far larger than those limits allow. Checked before anything is decompressed, so a zip bomb is refused without being expanded. `package` refuses to write a theme over the same limits. | the entry, or the package's file name |
 
 ## Conformance
 

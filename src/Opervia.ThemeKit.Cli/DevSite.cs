@@ -50,6 +50,9 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
 
     private readonly string themeRoot = Path.GetFullPath(themeDirectory);
 
+    /// <summary>Serving a <c>.optheme</c> package rather than a theme folder: its site and data files are only the given ones.</summary>
+    private bool IsPackage => ThemePackage.IsPackagePath(themeRoot) && File.Exists(themeRoot);
+
     /// <param name="path">The request's URL path, still percent-encoded, e.g. <c>/vehicle/2024-example-suv</c>.</param>
     public async Task<DevResponse> HandleAsync(string method, string path)
     {
@@ -144,7 +147,7 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
     /// <summary>The given file, or the theme folder's own file of that name when none was given and it exists.</summary>
     private string? InputFile(string? given, string defaultName)
     {
-        if (given is not null)
+        if (given is not null || IsPackage)
         {
             return given;
         }
@@ -165,6 +168,21 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
         if (segments.Length == 0 || segments.Any(s => s is "" or "." or ".." || s.IndexOfAny(['/', '\\', ':', '\0']) >= 0))
         {
             return NotFound($"No asset at {shown}.");
+        }
+
+        if (IsPackage)
+        {
+            // From the package as packaged: re-read and re-checked on every request, like a folder; a refused package serves nothing.
+            var read = ThemePackage.ReadFile(themeRoot);
+            if (read.Files is not { } files)
+            {
+                return ProblemPage(read.Problems);
+            }
+
+            var entry = "assets/" + string.Join('/', segments);
+            return files.Contains(entry)
+                ? new DevResponse(200, ContentTypes.GetValueOrDefault(Path.GetExtension(entry), "application/octet-stream"), files[entry])
+                : NotFound($"No asset at {shown}.");
         }
 
         var file = Path.GetFullPath(Path.Combine([assetsRoot, .. segments]));

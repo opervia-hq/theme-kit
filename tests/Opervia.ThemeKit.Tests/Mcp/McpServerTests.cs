@@ -91,7 +91,7 @@ public class McpServerTests
 
         Assert.That(exit, Is.EqualTo(2));
         Assert.That(stdout, Is.Empty);
-        Assert.That(stderr, Does.Contain("usage: opervia-theme-mcp <theme-folder>"));
+        Assert.That(stderr, Does.Contain("usage: opervia-theme-mcp <theme-folder | package.optheme>"));
     }
 
     [Test]
