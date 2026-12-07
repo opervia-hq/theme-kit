@@ -4,7 +4,8 @@
     <div class="hero__intro">{{ fields.intro }}</div>
     <a class="button" href="{{ fields.cta_link | safe_url }}">{{ fields.cta_label }}</a>
   </div>
-  {% if fields.image %}
-    <img class="hero__image" src="{{ fields.image.url | safe_url }}" alt="{{ fields.image.alt }}" width="{{ fields.image.width }}" height="{{ fields.image.height }}">
+  {% assign image_url = fields.image.url | safe_url %}
+  {% if image_url != blank %}
+    <img class="hero__image" src="{{ image_url }}" alt="{{ fields.image.alt }}" width="{{ fields.image.width }}" height="{{ fields.image.height }}">
   {% endif %}
 </section>
