@@ -123,6 +123,121 @@ public class ThemeLoaderTests
         Assert.That(result.Problems.Single().Path, Does.StartWith("theme.json"));
     }
 
+    // A value of the wrong type: the full path from the file's root, what was expected and what was found, in words.
+    // Never a .NET type name (System.String, IReadOnlyList`1[…]) and never a path relative to a font option.
+
+    private const string FontToken = """
+        "font.heading": { "type": "font", "default": "Oswald", "options": [ OPTION ] }
+        """;
+
+    private static string FontOption(string files) =>
+        FontToken.Replace("OPTION", $$"""{ "name": "Oswald", "fallback": "sans-serif", "files": {{files}} }""", StringComparison.Ordinal);
+
+    [TestCase("""{ "tokens": { "radius.card": { "type": "length", "default": 8 } } }""",
+        "$.tokens['radius.card'].default must be text, found a number (8).", TestName = "Wrong_type_message(text)")]
+    [TestCase("""{ "formatVersion": "1" }""",
+        "$.formatVersion must be a number, found text (\"1\").", TestName = "Wrong_type_message(number)")]
+    [TestCase("""{ "formatVersion": 1.5 }""",
+        "$.formatVersion must be a whole number, found a number (1.5).", TestName = "Wrong_type_message(whole number)")]
+    [TestCase("""{ "brand": { "logo": { "type": "image", "required": "yes" } } }""",
+        "$.brand.logo.required must be true or false, found text (\"yes\").", TestName = "Wrong_type_message(true or false)")]
+    [TestCase("""{ "brand": { "logo": { "type": "image", "required": null } } }""",
+        "$.brand.logo.required must be true or false, found null.", TestName = "Wrong_type_message(true or false, null)")]
+    [TestCase("""{ "tokens": { FONT } }""",
+        "$.tokens['font.heading'].options[0].files must be a list of font files, found text (\"oops\").", TestName = "Wrong_type_message(list, inside a font option)")]
+    [TestCase("""{ "tokens": [] }""",
+        "$.tokens must be an object, found a list.", TestName = "Wrong_type_message(object)")]
+    [TestCase("""{ "tokens": null }""",
+        "$.tokens must be an object, found null.", TestName = "Wrong_type_message(object, null)")]
+    [TestCase("""{ "tokens": { "color.primary": "#fff" } }""",
+        "$.tokens['color.primary'] must be an object, found text (\"#fff\").", TestName = "Wrong_type_message(object, a token)")]
+    [TestCase("""{ "defaults": { "home-inventory": { "variant": 2 } } }""",
+        "$.defaults.home-inventory.variant must be text, found a number (2).", TestName = "Wrong_type_message(text, in a section's defaults)")]
+    public void Wrong_type_message(string json, string message)
+    {
+        using var temp = new TempTheme().WithManifest(json.Replace("FONT", FontOption("\"oops\""), StringComparison.Ordinal));
+
+        var problem = ThemeLoader.Load(temp.Root).Problems.Single();
+
+        Assert.That(problem.Code, Is.EqualTo(ProblemCodes.ThemeInvalidJson));
+        Assert.That(problem.Message, Is.EqualTo(message));
+    }
+
+    [TestCase("""[ { "path": "fonts/a.woff2", "weight": "700" } ]""",
+        "$.tokens['font.heading'].options[0].files[0].weight must be a number, found text (\"700\").", TestName = "Wrong_type_in_a_font_file(weight)")]
+    [TestCase("""[ { "path": 7 } ]""",
+        "$.tokens['font.heading'].options[0].files[0].path must be text, found a number (7).", TestName = "Wrong_type_in_a_font_file(path)")]
+    [TestCase("""[ "fonts/a.woff2" ]""",
+        "$.tokens['font.heading'].options[0].files[0] must be an object, found text (\"fonts/a.woff2\").", TestName = "Wrong_type_in_a_font_file(file as text)")]
+    public void Wrong_type_in_a_font_file_has_the_full_path(string files, string message)
+    {
+        using var temp = new TempTheme().WithManifest($$"""{ "tokens": { {{FontOption(files)}} } }""");
+
+        Assert.That(ThemeLoader.Load(temp.Root).Problems.Single().Message, Is.EqualTo(message));
+    }
+
+    [TestCase("""{ "name": "a", "name": "b" }""", "$ gives \"name\" more than once.", TestName = "Duplicate_name_message(top level)")]
+    [TestCase("""{ "tokens": { OPTION } }""", "$.tokens['font.heading'].options[0] gives \"name\" more than once.", TestName = "Duplicate_name_message(inside a font option)")]
+    public void Duplicate_name_message_has_the_full_path(string json, string message)
+    {
+        var option = FontToken.Replace("OPTION", """{ "name": "Oswald", "name": "Other" }""", StringComparison.Ordinal);
+        using var temp = new TempTheme().WithManifest(json.Replace("OPTION", option, StringComparison.Ordinal));
+
+        var problem = ThemeLoader.Load(temp.Root).Problems.Single();
+
+        Assert.That(problem.Code, Is.EqualTo(ProblemCodes.ThemeInvalidJson));
+        Assert.That(problem.Message, Is.EqualTo(message));
+    }
+
+    [Test]
+    public void Wrong_type_in_a_font_option_list()
+    {
+        using var temp = new TempTheme().WithManifest($$"""{ "tokens": { {{FontToken.Replace("OPTION", "\"Inter\", 5", StringComparison.Ordinal)}} } }""");
+
+        Assert.That(ThemeLoader.Load(temp.Root).Problems.Single().Message,
+            Is.EqualTo("$.tokens['font.heading'].options[1] must be text or an object with a \"name\", found a number (5)."));
+    }
+
+    [TestCase("""{ "name": "hero", "variants": [ "split", 5 ] }""",
+        "$.variants[1] must be text, found a number (5).", TestName = "Wrong_type_in_a_schema(list item)")]
+    [TestCase("""{ "name": "hero", "variants": "split" }""",
+        "$.variants must be a list of text values, found text (\"split\").", TestName = "Wrong_type_in_a_schema(list)")]
+    [TestCase("""{ "name": "hero", "variants": [ "split" ], "fields": { "nav": { "type": "list", "item": { "label": { "type": "text", "maxLength": "24" } } } } }""",
+        "$.fields.nav.item.label.maxLength must be a number, found text (\"24\").", TestName = "Wrong_type_in_a_schema(list item field)")]
+    public void Wrong_type_in_a_component_schema(string schema, string message)
+    {
+        using var temp = new TempTheme()
+            .WithManifest()
+            .With("components/hero/hero.liquid", "<h1></h1>")
+            .With("components/hero/hero.schema.json", schema);
+
+        var problem = ThemeLoader.Load(temp.Root).Problems.Single();
+
+        Assert.That(problem.Path, Is.EqualTo("components/hero/hero.schema.json:1"));
+        Assert.That(problem.Message, Is.EqualTo(message));
+    }
+
+    [Test]
+    public void Wrong_type_in_layout_front_matter()
+    {
+        using var temp = new TempTheme()
+            .WithManifest()
+            .With("layouts/home.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"pageSize\": \"24\" } }\n---\n<p></p>\n");
+
+        var problem = ThemeLoader.Load(temp.Root).Problems.Single();
+
+        Assert.That(problem.Code, Is.EqualTo(ProblemCodes.LayoutInvalidFrontMatter));
+        Assert.That(problem.Message, Is.EqualTo("$.data.pageSize must be a number, found text (\"24\")."));
+    }
+
+    [Test]
+    public void Wrong_type_message_shows_the_line()
+    {
+        using var temp = new TempTheme().WithManifest("{\n  \"tokens\": {\n    \"radius.card\": { \"type\": \"length\",\n      \"default\": 8 } } }");
+
+        Assert.That(ThemeLoader.Load(temp.Root).Problems.Single().Path, Is.EqualTo("theme.json:4"));
+    }
+
     [Test]
     public void Unknown_properties_are_ignored()
     {

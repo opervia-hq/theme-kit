@@ -68,6 +68,22 @@ public class SiteResolverTests
         Assert.That(resolution.Site.Brand["tagline"]!.GetValue<string>(), Is.EqualTo("Cars for everyone"));
     }
 
+    [TestCase("""{ "tokens": { "color.primary": 5 } }""",
+        "$.tokens['color.primary'] must be text, found a number (5).", TestName = "Site_wrong_type_message(token value)")]
+    [TestCase("""{ "sections": { "hero": { "variant": true } } }""",
+        "$.sections.hero.variant must be text, found true.", TestName = "Site_wrong_type_message(section variant)")]
+    [TestCase("""{ "sections": { "home-top": { "fields": [ "headline" ] } } }""",
+        "$.sections.home-top.fields must be an object, found a list.", TestName = "Site_wrong_type_message(section fields under an id)")]
+    [TestCase("""{ "sections": [] }""",
+        "$.sections must be an object, found a list.", TestName = "Site_wrong_type_message(sections)")]
+    public void Site_wrong_type_message(string json, string message)
+    {
+        var result = SiteLoader.Parse(json);
+
+        Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("site.json:1", ProblemCodes.SiteInvalidJson) }));
+        Assert.That(result.Problems[0].Message, Is.EqualTo(message));
+    }
+
     [Test]
     public void Site_invalid_json()
     {
