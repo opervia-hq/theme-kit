@@ -28,6 +28,17 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     private readonly SortedSet<string> variables = new(StringComparer.Ordinal);
     private readonly List<PlacedOutput> placedOutputs = [];
     private readonly IReadOnlyDictionary<OutputStatement, IReadOnlyList<string>> assignments;
+    private readonly List<DataRead> dataReads = [];
+    private readonly HashSet<(string Path, int? Line)> seenReads = [];
+
+    /// <summary>Loop variables in scope, innermost last: the path each one stands for, or null when it isn't a variable path.</summary>
+    private readonly List<(string Name, IReadOnlyList<string>? Path)> loopVariables = [];
+
+    /// <summary>Variables set by <c>assign</c> or <c>capture</c> so far: their reads aren't data reads any more.</summary>
+    private readonly HashSet<string> assigned = new(StringComparer.Ordinal);
+
+    /// <summary>The innermost statement being visited, for the line of the expressions in it.</summary>
+    private Statement? current;
 
     /// <summary>The template's literal text so far (in source order), with outputs marked.</summary>
     private readonly StringBuilder recent = new();
@@ -43,18 +54,160 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     {
         var analyzer = new FluidTemplateAnalyzer(template);
         analyzer.VisitTemplate(template.Parsed);
-        return new TemplateAnalysis(analyzer.sections, analyzer.snippets, analyzer.variables.ToList(), analyzer.placedOutputs);
+        return new TemplateAnalysis(analyzer.sections, analyzer.snippets, analyzer.variables.ToList(), analyzer.placedOutputs, analyzer.dataReads);
     }
 
     /// <summary>Optional statements (a missing <c>{% else %}</c>) are visited as null.</summary>
-    public override Statement Visit(Statement statement) => statement is null ? null! : base.Visit(statement);
+    public override Statement Visit(Statement statement)
+    {
+        if (statement is null)
+        {
+            return null!;
+        }
+
+        var outer = current;
+        current = statement;
+        try
+        {
+            return base.Visit(statement);
+        }
+        finally
+        {
+            current = outer;
+        }
+    }
+
+    /// <summary>Optional expressions (a loop without <c>limit</c>) are visited as null.</summary>
+    public override Expression Visit(Expression expression) => expression is null ? null! : base.Visit(expression);
+
+    protected override Statement VisitForStatement(ForStatement statement)
+    {
+        Visit(statement.Source);
+        Visit(statement.Range);
+        Visit(statement.Limit);
+        Visit(statement.Offset);
+        InLoop(statement.Identifier, statement.Source, statement.Statements);
+        Visit(statement.Else); // The loop variable isn't set in {% else %}.
+        return statement;
+    }
+
+    protected override Statement VisitTableRowStatement(TableRowStatement statement)
+    {
+        Visit(statement.Source);
+        Visit(statement.Limit);
+        Visit(statement.Offset);
+        Visit(statement.Cols);
+        InLoop(statement.Identifier, statement.Source, statement.Statements);
+        return statement;
+    }
+
+    protected override Statement VisitAssignStatement(AssignStatement statement)
+    {
+        var result = base.VisitAssignStatement(statement);
+        assigned.Add(statement.Identifier);
+        return result;
+    }
+
+    protected override Statement VisitCaptureStatement(CaptureStatement statement)
+    {
+        var result = base.VisitCaptureStatement(statement);
+        assigned.Add(statement.Identifier);
+        return result;
+    }
+
+    /// <summary>Visits a loop body with its variable standing for one item of what it loops over.</summary>
+    private void InLoop(string identifier, Expression? source, IReadOnlyList<Statement> body)
+    {
+        var path = source is MemberExpression member && DataPath(member) is { } over ? [.. over, DataRead.Item] : (IReadOnlyList<string>?)null;
+        loopVariables.Add((identifier, path));
+        foreach (var statement in body)
+        {
+            Visit(statement);
+        }
+
+        loopVariables.RemoveAt(loopVariables.Count - 1);
+    }
+
+    /// <summary>
+    /// The path a member expression reads, with loop variables expanded, up to its first dynamic part; null when its
+    /// variable isn't a data path (a loop over a range, or a variable set by <c>assign</c>).
+    /// </summary>
+    private List<string>? DataPath(MemberExpression expression)
+    {
+        if (expression.Segments is not [IdentifierSegment root, ..])
+        {
+            return null;
+        }
+
+        List<string> path;
+        var loop = loopVariables.FindLastIndex(v => v.Name == root.Identifier);
+        if (loop >= 0)
+        {
+            if (loopVariables[loop].Path is not { } over)
+            {
+                return null;
+            }
+
+            path = [.. over];
+        }
+        else if (assigned.Contains(root.Identifier))
+        {
+            return null;
+        }
+        else
+        {
+            path = [root.Identifier];
+        }
+
+        foreach (var segment in expression.Segments.Skip(1))
+        {
+            if (segment is IdentifierSegment identifier)
+            {
+                path.Add(identifier.Identifier);
+            }
+            else if (segment is IndexerSegment { Expression: LiteralExpression { Value: StringValue key } })
+            {
+                path.Add(key.ToStringValue(LiteralContext));
+            }
+            else if (segment is IndexerSegment { Expression: LiteralExpression { Value: NumberValue } })
+            {
+                path.Add(DataRead.Item);
+            }
+            else
+            {
+                break; // Dynamic access: the rest isn't known, and is allowed.
+            }
+        }
+
+        return path;
+    }
+
+    /// <summary>The variable paths passed by name, for <see cref="SectionReference.Bindings"/> and <see cref="TemplateReference.Bindings"/>.</summary>
+    private Dictionary<string, IReadOnlyList<string>> Bindings(IEnumerable<(string Name, Expression? Value)> arguments)
+    {
+        var bindings = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (name, value) in arguments)
+        {
+            if (value is MemberExpression member && DataPath(member) is { } path)
+            {
+                bindings[name] = path;
+            }
+            else
+            {
+                bindings.Remove(name); // A later argument with the same name wins.
+            }
+        }
+
+        return bindings;
+    }
 
     protected override Statement VisitParserTagStatement<T>(ParserTagStatement<T> statement)
     {
         if (statement.TagName == FluidTags.Section && statement.Value is SectionTag tag)
         {
             var id = tag.Arguments.LastOrDefault(a => a.Name == Format.SectionPlacement.IdArgument)?.Value;
-            sections.Add(new SectionReference(Literal(tag.Name), LineOf(statement), tag.Arguments.Select(a => a.Name).ToList(), id is null ? null : Literal(id)));
+            var bindings = Bindings(tag.Arguments.Where(a => a.Name != Format.SectionPlacement.IdArgument).Select(a => (a.Name, (Expression?)a.Value)));
+            sections.Add(new SectionReference(Literal(tag.Name), LineOf(statement), tag.Arguments.Select(a => a.Name).ToList(), id is null ? null : Literal(id), bindings));
 
             // The base visitor doesn't know this tag's value, so visit its expressions for the variables they read.
             Visit(tag.Name);
@@ -72,8 +225,28 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
 
     protected override Statement VisitRenderStatement(RenderStatement statement)
     {
-        snippets.Add(new TemplateReference(statement.Path, LineOf(statement)));
-        return base.VisitRenderStatement(statement);
+        // render's arguments are set in the snippet's own scope, so they are visited as expressions, not as assigns here.
+        var arguments = (statement.AssignStatements ?? []).Select(a => (a.Identifier, (Expression?)a.Value)).ToList();
+        var alias = statement.Alias ?? statement.Path;
+        IReadOnlyDictionary<string, IReadOnlyList<string>> bindings = Bindings(arguments);
+        if (statement.With is MemberExpression with && DataPath(with) is { } withPath)
+        {
+            bindings = new Dictionary<string, IReadOnlyList<string>>(bindings) { [alias] = withPath };
+        }
+        else if (statement.For is MemberExpression over && DataPath(over) is { } overPath)
+        {
+            bindings = new Dictionary<string, IReadOnlyList<string>>(bindings) { [alias] = [.. overPath, DataRead.Item] };
+        }
+
+        snippets.Add(new TemplateReference(statement.Path, LineOf(statement), bindings));
+        foreach (var (_, value) in arguments)
+        {
+            Visit(value!);
+        }
+
+        Visit(statement.With);
+        Visit(statement.For);
+        return statement;
     }
 
     protected override Statement VisitTextSpanStatement(TextSpanStatement statement)
@@ -118,6 +291,15 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
         if (StaticPath(expression) is (["fields" or "record", ..] or ["site", "tokens", ..]) and var path)
         {
             variables.Add(string.Join('.', path));
+        }
+
+        if (DataPath(expression) is { Count: > 1 } read)
+        {
+            var line = current is null ? null : LineOf(current);
+            if (seenReads.Add((string.Join('\u0000', read), line)))
+            {
+                dataReads.Add(new DataRead(read, line));
+            }
         }
 
         return base.VisitMemberExpression(expression);

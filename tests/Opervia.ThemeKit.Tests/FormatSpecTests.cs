@@ -38,7 +38,7 @@ public class FormatSpecTests
 
         Assert.That(warnings, Is.EquivalentTo(new[]
         {
-            ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle, ProblemCodes.SiteListTooLong,
+            ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle, ProblemCodes.TemplateUndeclaredField, ProblemCodes.SiteListTooLong,
             ProblemCodes.SiteUnknownField, ProblemCodes.DefaultsUnknownField, ProblemCodes.DataMissingSchema,
             ProblemCodes.DataMissingField, ProblemCodes.DataInvalidFieldType, ProblemCodes.DataUnknownField,
         }));

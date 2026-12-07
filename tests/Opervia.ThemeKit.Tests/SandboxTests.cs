@@ -422,7 +422,8 @@ public class SandboxTests
     public async Task Rule5_templates_cannot_reach_dotnet_objects()
     {
         using var harness = new RenderHarness()
-            .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n[{{ site.Count }}{{ site.GetType }}{{ site.tokens.Options }}{{ records.Options }}{{ records.Root.Options }}{{ site.brand.Parent.Parent.Parent }}]");
+            .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n[{{ site.Count }}{{ site.GetType }}{{ site.tokens.Options }}{{ records.Options }}{{ records.Root.Options }}{{ site.brand.Parent.Parent.Parent }}]")
+            .Allowing(ProblemCodes.TemplateUndeclaredField); // records.Options: not a schema field, on purpose.
 
         Assert.That(await harness.RenderHtmlAsync(), Is.EqualTo("[]"));
     }
@@ -432,7 +433,8 @@ public class SandboxTests
     {
         // Fluid exposes JsonArray.Parent/Root; they must lead only to the model built for this render.
         using var harness = new RenderHarness()
-            .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{{ records.Parent }}|{{ records.Root }}");
+            .With("layouts/t.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n{{ records.Parent }}|{{ records.Root }}")
+            .Allowing(ProblemCodes.TemplateUndeclaredField);
         var data = RenderHarness.Inventory();
         data["secret"] = "do-not-render";
 
