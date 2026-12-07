@@ -13,7 +13,7 @@ namespace Opervia.ThemeKit.Format;
 /// also make the bytes the same on every OS and runtime, and let any implementation reproduce them exactly.
 /// </para>
 /// </summary>
-public static class ThemePackage
+public static partial class ThemePackage
 {
     public const string Extension = ".optheme";
     public const string ManifestFileName = "package.json";

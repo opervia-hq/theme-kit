@@ -40,6 +40,9 @@ internal static class CliApp
               --data <file>     Data. Default: the theme folder's data.json, if any.
           help                  Show this help.
 
+        validate, render and dev also take a .optheme package in place of a theme folder.
+        A package is checked as a package first (decision 0005), then exactly as packaged.
+
         Problems are printed one per line as "path: code: message";
         warnings as "path: code: warning: message".
         Exit codes: 0 no errors (warnings allowed), 1 errors, 2 usage error.
@@ -216,9 +219,21 @@ internal static class CliApp
             throw new UsageException($"--out: '{folder}' is a file, not a folder");
         }
 
+        if (!Directory.Exists(themeDirectory))
+        {
+            throw new UsageException(File.Exists(themeDirectory)
+                ? $"'{themeDirectory}' is a file; package takes a theme folder"
+                : $"theme folder not found: {themeDirectory}");
+        }
+
         var check = Check(themeDirectory);
         var read = ThemeFiles.FromFolder(themeDirectory);
         var problems = check.Problems.Concat(read.Problems).ToList();
+        if (!problems.Any(p => p.IsError))
+        {
+            problems.AddRange(ThemePackage.CheckLimits(read.Files));
+        }
+
         WriteProblems(stderr, problems);
         if (problems.Any(p => p.IsError))
         {
@@ -246,10 +261,7 @@ internal static class CliApp
     private static async Task<int> DevAsync(CliArguments args, TextWriter stdout)
     {
         var themeDirectory = args.SinglePositional("a theme folder");
-        if (!Directory.Exists(themeDirectory))
-        {
-            throw new UsageException($"theme folder not found: {themeDirectory}");
-        }
+        RequireTheme(themeDirectory);
 
         var port = DevServer.DefaultPort;
         if (args.Option("--port") is { } portText && (!int.TryParse(portText, out port) || port is < 1 or > 65535))
@@ -270,16 +282,23 @@ internal static class CliApp
         return await DevServer.RunAsync(new DevSite(themeDirectory, site, data, $"http://localhost:{port}"), port, stdout, stop.Token);
     }
 
-    private static ThemeCheckResult Check(string themeDirectory)
+    /// <summary>Checks a theme folder or a <c>.optheme</c> package; a path that is neither is a usage error.</summary>
+    private static ThemeCheckResult Check(string theme)
     {
-        try
+        RequireTheme(theme);
+        return ThemeCheck.Run(theme);
+    }
+
+    private static void RequireTheme(string theme)
+    {
+        if (Directory.Exists(theme) || (ThemePackage.IsPackagePath(theme) && File.Exists(theme)))
         {
-            return ThemeCheck.Run(themeDirectory);
+            return;
         }
-        catch (DirectoryNotFoundException)
-        {
-            throw new UsageException($"theme folder not found: {themeDirectory}");
-        }
+
+        throw new UsageException(File.Exists(theme)
+            ? $"'{theme}' is a file; give a theme folder or a {ThemePackage.Extension} package"
+            : ThemePackage.IsPackagePath(theme) ? $"theme package not found: {theme}" : $"theme folder not found: {theme}");
     }
 
     private static string RequireFile(string path, string option) =>

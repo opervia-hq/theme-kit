@@ -92,5 +92,10 @@ public static class ProblemCodes
     public const string SiteListTooLong = "site.list_too_long";
 
     // Raised when a theme package is written or read.
+    public const string PackageInvalidManifest = "package.invalid_manifest";
+    public const string PackageHashMismatch = "package.hash_mismatch";
+    public const string PackageUnlistedEntry = "package.unlisted_entry";
+    public const string PackageMissingEntry = "package.missing_entry";
     public const string PackageUnsafePath = "package.unsafe_path";
+    public const string PackageTooLarge = "package.too_large";
 }

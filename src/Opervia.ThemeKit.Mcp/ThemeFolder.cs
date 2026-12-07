@@ -1,10 +1,15 @@
 using ModelContextProtocol;
+using Opervia.ThemeKit.Format;
 
 namespace Opervia.ThemeKit.Mcp;
 
 /// <summary>
 /// The one theme folder this server was started with (AGENTS.md §8, slice 10: reads and writes only inside it).
 /// Every path a tool accepts goes through <see cref="Resolve"/>, which refuses anything that could lead outside.
+/// <para>
+/// Started with a <c>.optheme</c> package instead, the theme is the package (read-only) and the folder is the one that
+/// holds it: <c>site</c> and <c>data</c> files are read from there, and only when a tool names them.
+/// </para>
 /// </summary>
 internal sealed class ThemeFolder
 {
@@ -13,11 +18,26 @@ internal sealed class ThemeFolder
 
     public ThemeFolder(string path)
     {
-        Root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        if (ThemePackage.IsPackagePath(full) && File.Exists(full))
+        {
+            Package = full;
+            Root = Path.GetDirectoryName(full)!;
+        }
+        else
+        {
+            Root = full;
+        }
     }
 
-    /// <summary>The theme folder's full path, without a trailing separator.</summary>
+    /// <summary>The theme folder's full path (for a package, the folder holding it), without a trailing separator.</summary>
     public string Root { get; }
+
+    /// <summary>The package's full path when the server was started with one; otherwise null.</summary>
+    public string? Package { get; }
+
+    /// <summary>What to check and render: the package, or the theme folder.</summary>
+    public string Theme => Package ?? Root;
 
     /// <summary>
     /// The full path of <paramref name="relativePath"/> inside the theme folder. Refused (as a tool error): an absolute

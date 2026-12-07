@@ -45,7 +45,9 @@ internal static class ThemeServer
         return new McpServerOptions
         {
             ServerInfo = new Implementation { Name = Name, Version = Version() },
-            ServerInstructions = $"Theme authoring tools for one Opervia theme folder: {folder.Root}. Paths are relative to that folder; nothing outside it is read or written. Call describe_format first to learn the format, validate_theme after every change.",
+            ServerInstructions = folder.Package is { } package
+                ? $"Theme tools for one Opervia theme package (read-only): {package}. validate_theme and render_layout check and render it exactly as packaged; scaffold_component is refused. site and data paths are relative to the package's folder, {folder.Root}, and are read only when given."
+                : $"Theme authoring tools for one Opervia theme folder: {folder.Root}. Paths are relative to that folder; nothing outside it is read or written. Call describe_format first to learn the format, validate_theme after every change.",
             ToolCollection = collection,
         };
     }

@@ -1,8 +1,9 @@
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>
-/// Reads a theme package from disk into a <see cref="Theme"/>. It reports only what it cannot read
-/// (missing manifest, invalid JSON, malformed front matter); semantic checks belong to the validator.
+/// Reads a theme into a <see cref="Theme"/>, from a folder on disk or from <see cref="ThemeFiles"/> (a package's
+/// contents). It reports only what it cannot read (missing manifest, invalid JSON, malformed front matter); semantic
+/// checks belong to the validator. Both sources go through the same code, so a package loads exactly as its folder did.
 /// </summary>
 public static class ThemeLoader
 {
@@ -18,35 +19,47 @@ public static class ThemeLoader
             throw new DirectoryNotFoundException($"Theme directory not found: {root}");
         }
 
+        return Load(new FolderSource(root));
+    }
+
+    /// <summary>Loads a theme from files already in memory, e.g. a package's (<see cref="ThemePackage.Read"/>).</summary>
+    public static ThemeLoadResult Load(ThemeFiles files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        return Load(new FilesSource(files));
+    }
+
+    private static ThemeLoadResult Load(ISource source)
+    {
         var problems = new List<Problem>();
-        var manifest = LoadManifest(root, problems);
-        var layouts = LoadLayouts(root, problems);
-        var components = LoadComponents(root, problems);
-        var snippets = LoadSnippets(root);
-        var assets = ListAssets(root);
+        var manifest = LoadManifest(source, problems);
+        var layouts = LoadLayouts(source, problems);
+        var components = LoadComponents(source, problems);
+        var snippets = LoadSnippets(source);
+        var assets = source.FilesUnder("assets").Order(StringComparer.Ordinal).ToList();
 
         var theme = manifest is null ? null : new Theme(manifest, layouts, components, snippets, assets);
         return new ThemeLoadResult(theme, problems);
     }
 
-    private static ThemeManifest? LoadManifest(string root, List<Problem> problems)
+    private static ThemeManifest? LoadManifest(ISource source, List<Problem> problems)
     {
-        var file = Path.Combine(root, ManifestFileName);
-        if (!File.Exists(file))
+        if (source.ReadText(ManifestFileName) is not { } text)
         {
             problems.Add(new Problem(ManifestFileName, ProblemCodes.ThemeMissingManifest, "theme.json is required at the theme root."));
             return null;
         }
 
-        return StrictJson.Parse<ThemeManifest>(File.ReadAllText(file), ManifestFileName, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
+        return StrictJson.Parse<ThemeManifest>(text, ManifestFileName, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
     }
 
-    private static Dictionary<string, Layout> LoadLayouts(string root, List<Problem> problems)
+    private static Dictionary<string, Layout> LoadLayouts(ISource source, List<Problem> problems)
     {
         var layouts = new Dictionary<string, Layout>(StringComparer.Ordinal);
-        foreach (var file in FilesIn(Path.Combine(root, "layouts"), "*.liquid"))
+        foreach (var file in source.LiquidFilesIn("layouts").Order(StringComparer.Ordinal))
         {
-            var layout = LoadLayout(root, file, problems);
+            var path = $"layouts/{file}";
+            var layout = LoadLayout(path, Path.GetFileNameWithoutExtension(file), source.ReadText(path)!, problems);
             if (layout is not null)
             {
                 layouts[layout.Name] = layout;
@@ -56,12 +69,8 @@ public static class ThemeLoader
         return layouts;
     }
 
-    private static Layout? LoadLayout(string root, string file, List<Problem> problems)
+    private static Layout? LoadLayout(string path, string name, string text, List<Problem> problems)
     {
-        var path = RelativePath(root, file);
-        var name = Path.GetFileNameWithoutExtension(file);
-        var text = File.ReadAllText(file);
-
         var split = FrontMatter.Split(text);
         switch (split.Kind)
         {
@@ -78,72 +87,114 @@ public static class ThemeLoader
         }
     }
 
-    private static Dictionary<string, Component> LoadComponents(string root, List<Problem> problems)
+    private static Dictionary<string, Component> LoadComponents(ISource source, List<Problem> problems)
     {
         var components = new Dictionary<string, Component>(StringComparer.Ordinal);
-        var componentsDir = Path.Combine(root, "components");
-        if (!Directory.Exists(componentsDir))
+        foreach (var name in source.FoldersIn("components").Order(StringComparer.Ordinal))
         {
-            return components;
-        }
+            var templatePath = $"components/{name}/{name}.liquid";
+            var template = source.ReadText(templatePath);
 
-        foreach (var dir in Directory.EnumerateDirectories(componentsDir).Order(StringComparer.Ordinal))
-        {
-            var name = Path.GetFileName(dir);
-
-            var templateFile = Path.Combine(dir, $"{name}.liquid");
-            string? templatePath = null, template = null;
-            if (File.Exists(templateFile))
-            {
-                templatePath = RelativePath(root, templateFile);
-                template = File.ReadAllText(templateFile);
-            }
-
-            var schemaFile = Path.Combine(dir, $"{name}.schema.json");
-            string? schemaPath = null;
+            var schemaPath = $"components/{name}/{name}.schema.json";
             ComponentSchema? schema = null;
-            if (File.Exists(schemaFile))
+            var schemaText = source.ReadText(schemaPath);
+            if (schemaText is not null)
             {
-                schemaPath = RelativePath(root, schemaFile);
-                schema = StrictJson.Parse<ComponentSchema>(File.ReadAllText(schemaFile), schemaPath, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
+                schema = StrictJson.Parse<ComponentSchema>(schemaText, schemaPath, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
             }
 
-            components[name] = new Component(name, templatePath, template, schemaPath, schema);
+            components[name] = new Component(
+                name,
+                template is null ? null : templatePath,
+                template,
+                schemaText is null ? null : schemaPath,
+                schema);
         }
 
         return components;
     }
 
-    private static Dictionary<string, string> LoadSnippets(string root)
+    private static Dictionary<string, string> LoadSnippets(ISource source)
     {
         var snippets = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var file in FilesIn(Path.Combine(root, "snippets"), "*.liquid"))
+        foreach (var file in source.LiquidFilesIn("snippets").Order(StringComparer.Ordinal))
         {
-            snippets[Path.GetFileNameWithoutExtension(file)] = File.ReadAllText(file);
+            snippets[Path.GetFileNameWithoutExtension(file)] = source.ReadText($"snippets/{file}")!;
         }
 
         return snippets;
     }
 
-    private static List<string> ListAssets(string root)
+    /// <summary>Where a theme's files come from. Paths are theme-relative with forward slashes.</summary>
+    private interface ISource
     {
-        var assetsDir = Path.Combine(root, "assets");
-        if (!Directory.Exists(assetsDir))
-        {
-            return [];
-        }
+        /// <summary>The file's text (UTF-8, a byte order mark honoured and dropped), or null if there is no such file.</summary>
+        string? ReadText(string path);
 
-        return Directory.EnumerateFiles(assetsDir, "*", SearchOption.AllDirectories)
-            .Select(file => RelativePath(assetsDir, file))
-            .Order(StringComparer.Ordinal)
-            .ToList();
+        /// <summary>Names of the <c>.liquid</c> files directly inside <paramref name="folder"/>.</summary>
+        IEnumerable<string> LiquidFilesIn(string folder);
+
+        /// <summary>Names of the folders directly inside <paramref name="folder"/>.</summary>
+        IEnumerable<string> FoldersIn(string folder);
+
+        /// <summary>Every file at any depth under <paramref name="folder"/>, relative to it.</summary>
+        IEnumerable<string> FilesUnder(string folder);
     }
 
-    private static IEnumerable<string> FilesIn(string directory, string pattern) =>
-        Directory.Exists(directory)
-            ? Directory.EnumerateFiles(directory, pattern, SearchOption.TopDirectoryOnly).Order(StringComparer.Ordinal)
-            : [];
+    private sealed class FolderSource(string root) : ISource
+    {
+        public string? ReadText(string path)
+        {
+            var file = Path.Combine(root, path);
+            return File.Exists(file) ? File.ReadAllText(file) : null;
+        }
 
-    private static string RelativePath(string root, string file) =>
-        Path.GetRelativePath(root, file).Replace('\\', '/');
+        public IEnumerable<string> LiquidFilesIn(string folder)
+        {
+            var directory = Path.Combine(root, folder);
+            return Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory, "*.liquid", SearchOption.TopDirectoryOnly).Select(file => Path.GetFileName(file))
+                : [];
+        }
+
+        public IEnumerable<string> FoldersIn(string folder)
+        {
+            var directory = Path.Combine(root, folder);
+            return Directory.Exists(directory) ? Directory.EnumerateDirectories(directory).Select(dir => Path.GetFileName(dir)) : [];
+        }
+
+        public IEnumerable<string> FilesUnder(string folder)
+        {
+            var directory = Path.Combine(root, folder);
+            return Directory.Exists(directory)
+                ? Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Select(file => Path.GetRelativePath(directory, file).Replace('\\', '/'))
+                : [];
+        }
+    }
+
+    private sealed class FilesSource(ThemeFiles files) : ISource
+    {
+        public string? ReadText(string path)
+        {
+            if (!files.Contains(path))
+            {
+                return null;
+            }
+
+            // As File.ReadAllText: UTF-8 unless a byte order mark says otherwise, the mark itself dropped.
+            using var reader = new StreamReader(new MemoryStream(files[path], writable: false), System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
+        }
+
+        public IEnumerable<string> LiquidFilesIn(string folder) =>
+            Under(folder).Where(rest => !rest.Contains('/') && rest.EndsWith(".liquid", StringComparison.OrdinalIgnoreCase));
+
+        public IEnumerable<string> FoldersIn(string folder) =>
+            Under(folder).Where(rest => rest.Contains('/')).Select(rest => rest[..rest.IndexOf('/')]).Distinct(StringComparer.Ordinal);
+
+        public IEnumerable<string> FilesUnder(string folder) => Under(folder);
+
+        private IEnumerable<string> Under(string folder) =>
+            files.Paths.Where(path => path.StartsWith(folder + "/", StringComparison.Ordinal)).Select(path => path[(folder.Length + 1)..]);
+    }
 }
