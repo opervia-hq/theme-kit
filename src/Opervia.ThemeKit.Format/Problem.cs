@@ -90,4 +90,7 @@ public static class ProblemCodes
     public const string SiteInvalidLink = "site.invalid_link";
     public const string SiteInvalidList = "site.invalid_list";
     public const string SiteListTooLong = "site.list_too_long";
+
+    // Raised when a theme package is written or read.
+    public const string PackageUnsafePath = "package.unsafe_path";
 }
