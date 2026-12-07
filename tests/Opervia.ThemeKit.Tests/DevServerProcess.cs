@@ -94,12 +94,16 @@ internal sealed class DevServerProcess : IAsyncDisposable
     /// Sends <c>GET &lt;target&gt;</c> exactly as given, over a plain socket. <see cref="HttpClient"/> would collapse
     /// <c>..</c> before sending, so path-traversal tests must not use it.
     /// </summary>
-    /// <param name="address">Where to connect; loopback by default.</param>
+    /// <param name="address">Where to connect; by default <c>localhost</c>, by name, because the listener binds to
+    /// whatever <c>localhost</c> resolves to first (<c>::1</c> on some Linux hosts, <c>127.0.0.1</c> elsewhere).</param>
     public async Task<(int Status, string Body)> RawGetAsync(string target, IPAddress? address = null)
     {
-        using var tcp = new TcpClient(address?.AddressFamily ?? AddressFamily.InterNetwork);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-        await tcp.ConnectAsync(address ?? IPAddress.Loopback, Port, timeout.Token);
+        using var tcp = address is null ? new TcpClient() : new TcpClient(address.AddressFamily);
+        if (address is null)
+            await tcp.ConnectAsync("localhost", Port, timeout.Token);
+        else
+            await tcp.ConnectAsync(address, Port, timeout.Token);
         await using var stream = tcp.GetStream();
 
         var request = $"GET {target} HTTP/1.1\r\nHost: localhost:{Port}\r\nConnection: close\r\n\r\n";
