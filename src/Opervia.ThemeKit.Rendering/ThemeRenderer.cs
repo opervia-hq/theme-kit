@@ -346,7 +346,7 @@ public sealed class ThemeRenderer
             return model;
         }
 
-        var match = collection.OfType<JsonObject>().FirstOrDefault(record => record[declared.Key ?? ""] is JsonValue value && value.ToString() == recordKey)
+        var match = collection.OfType<JsonObject>().FirstOrDefault(record => RecordKey.Matches(record[declared.Key ?? ""], recordKey))
             ?? throw new RenderNotFoundException($"No \"{source}\" record has {declared.Key} \"{recordKey}\".");
         model["record"] = match.DeepClone();
         return model;

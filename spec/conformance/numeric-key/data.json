@@ -1,0 +1,7 @@
+{
+  "items": [
+    { "id": "42.0", "title": "A string is compared as it is, so this is not 42" },
+    { "id": 4.2e1, "title": "Forty-two, written with an exponent" },
+    { "id": 42, "title": "Also 42, but the first match wins" }
+  ]
+}
