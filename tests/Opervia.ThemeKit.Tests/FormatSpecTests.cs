@@ -62,6 +62,8 @@ public class FormatSpecTests
     [TestCase(ProblemCodes.PackageMissingEntry, "`package.json` lists a file")]
     [TestCase(ProblemCodes.PackageUnsafePath, "Writing:")]
     [TestCase(ProblemCodes.PackageTooLarge, "The package has more than 10,000 entries")]
+    [TestCase(ProblemCodes.PackageMissingDataSchema, "`package`: a layout reads a list")]
+    [TestCase(ProblemCodes.PackageUndeclaredField, "`package`: a template reads a field")]
     public void Package_codes_are_explained_as_package_errors(string code, string start)
     {
         var explanation = FormatSpec.Explain(code)!;

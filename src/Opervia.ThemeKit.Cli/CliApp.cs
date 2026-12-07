@@ -234,7 +234,7 @@ internal static class CliApp
 
         var check = Check(themeDirectory);
         var read = ThemeFiles.FromFolder(themeDirectory);
-        var problems = check.Problems.Concat(read.Problems).ToList();
+        var problems = ThemePackage.Refusals(check.Problems.Concat(read.Problems)).ToList();
         problems.AddRange(SampleDataProblems(check, DataLoader.DefaultFile(themeDirectory), given: false, stderr));
         if (!problems.Any(p => p.IsError))
         {
