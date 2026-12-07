@@ -235,6 +235,14 @@ public class ThemeValidatorTests
     {
         using var theme = FontTheme(option);
         Assert.That(Problems(theme).Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.ThemeInvalidJson }));
+        AssertNoDotNetNames(theme);
+    }
+
+    /// <summary>Problem messages speak the format's language, never .NET's.</summary>
+    private static void AssertNoDotNetNames(TempTheme theme)
+    {
+        var messages = ThemeValidator.Validate(ThemeLoader.Load(theme.Root)).Select(p => p.Message);
+        Assert.That(messages, Has.None.Contains("System.").And.None.Contains("Opervia.").And.None.Contains("`1"));
     }
 
     [TestCase("#abc")]
@@ -432,6 +440,7 @@ public class ThemeValidatorTests
     {
         using var theme = ValidTheme().With("components/hero/hero.schema.json", HeroSchema(fields: """ "nav": { "type": "list", "maxItems": "8", "item": { } } """));
         Assert.That(Problems(theme).Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.ThemeInvalidJson }));
+        Assert.That(ThemeValidator.Validate(ThemeLoader.Load(theme.Root)).Single().Message, Is.EqualTo("$.fields.nav.maxItems must be a number, found text (\"8\")."));
     }
 
     // layout.*
