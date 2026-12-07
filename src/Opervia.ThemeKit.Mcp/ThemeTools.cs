@@ -38,20 +38,31 @@ internal sealed class ThemeTools(ThemeFolder folder)
     public ValidateThemeResult ValidateTheme()
     {
         var check = ThemeCheck.Run(folder.Theme);
-        return new ValidateThemeResult(check.IsValid, check.Errors.Count(), check.Warnings.Count(), check.Problems.Select(ToolProblem.From).ToList());
+        var problems = check.Problems.ToList();
+
+        // Sample data, as validate checks it: the theme folder's data.json, else dev/data.json (none for a package).
+        if (check.Theme is { } theme && folder.Package is null && DataLoader.DefaultFile(folder.Root) is { } dataFile
+            && DataLoader.Load(folder.Resolve(folder.Relative(dataFile), "data")).Data is { } data)
+        {
+            problems.AddRange(DataChecker.Check(theme, data, Path.GetFileName(dataFile)));
+        }
+
+        return new ValidateThemeResult(!problems.Any(p => p.IsError), problems.Count(p => p.IsError), problems.Count(p => !p.IsError), problems.Select(ToolProblem.From).ToList());
     }
 
     public async Task<RenderLayoutResult> RenderLayoutAsync(
         [Description("The layout to render: the file name in layouts/ without .liquid, e.g. home.")] string layout,
         [Description("For a record layout: the value of its data.key property, e.g. a slug. Omit for other layouts.")] string? key = null,
         [Description("Site values file, relative to the theme folder. Default: the theme's site.json if it has one, otherwise theme defaults only.")] string? site = null,
-        [Description("Data file, relative to the theme folder. Default: the theme's data.json if it has one, otherwise no data.")] string? data = null,
+        [Description("Data file, relative to the theme folder. Default: the theme's data.json, else its dev/data.json, otherwise no data.")] string? data = null,
         [Description("The site's URL for site.url and the absolute_url filter: an http or https origin, e.g. https://www.example.com. Default: none, so absolute_url leaves paths as they are.")] string? url = null,
         CancellationToken cancellationToken = default)
     {
         // Resolve every path before reading anything, so a refused path never half-runs.
         var siteFile = InputFile(site, SiteLoader.DefaultFileName, "site");
-        var dataFile = InputFile(data, DataLoader.DefaultFileName, "data");
+        var dataFile = data is null && folder.Package is null && DataLoader.DefaultFile(folder.Root) is { } fallback
+            ? folder.Resolve(folder.Relative(fallback), "data")
+            : InputFile(data, DataLoader.DefaultFileName, "data");
 
         var check = ThemeCheck.Run(folder.Theme);
         var problems = check.Problems.ToList();
@@ -87,6 +98,7 @@ internal sealed class ThemeTools(ThemeFolder folder)
             }
 
             dataObject = loaded.Data;
+            problems.AddRange(DataChecker.Check(check.Theme!, dataObject, Path.GetFileName(dataFile)));
         }
 
         RenderResult rendered;

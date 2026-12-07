@@ -138,3 +138,8 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 65. **Other files in `data/` are ignored**, like any other file the format doesn't define, and so is a `.schema.json` in a folder below `data/`. They are neither loaded nor packaged.
 66. **`maxLength` must be at least 1**, as `maxItems` must in component schemas. Keys that don't apply to a type (`options` on `text`) are ignored, like unknown keys elsewhere (see 1).
 67. **A list of objects is one level**, so `photos: list of image` and `rooms: list of { name, size }` are both one level, and each may hold one more `object` or `list`.
+68. **`render` checks only `--data`.** It reads no default data file, as before, so its output never changes because a `data.json` happens to sit in the theme folder. `validate`, `dev` and `render_layout` already read a default file, so they check it.
+69. **An unreadable default data file isn't an error in `validate`.** The theme folder's `data.json` or `dev/data.json` isn't part of the theme, so `validate` notes on standard error that it wasn't checked and still exits on the theme's own problems. A file named with `--data` that can't be read is `data.invalid_json`, an error.
+70. **Sample data problems have no cap.** A large file with a wrong type in every record reports one warning per record; a cap can be added later without changing any code.
+71. **`dev/data.json` shows as `data.json#…`.** Data-file paths use the file name only (see 23), so the two default files read alike in problems.
+72. **`package` checks sample data too**, as `validate` does, and still writes the package: the data isn't packaged, so it can't make a package invalid.

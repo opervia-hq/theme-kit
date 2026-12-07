@@ -255,6 +255,16 @@ A field has a `type` and, optionally, `required` (`true` or `false`, default `fa
 
 `data/` holds only schema files; sample data (`data.json`, `dev/`) stays outside it. Any other problem in a schema file is `data.invalid_schema`.
 
+#### Sample data
+
+`validate`, `render`, `dev` and the MCP tools check the data they read against the schemas, list by list; a list with no schema, or a list the data doesn't have, isn't checked. Every problem is a warning, so a page still renders exactly as without schemas:
+
+- `data.missing_field`: a field marked `required` has no value, or `null`. Optional fields may be missing or `null`.
+- `data.invalid_field_type`: a value doesn't fit its type (see the table above; text length counts characters), or the list isn't a list of objects.
+- `data.unknown_field`: a record, or an object in it, has a field the schema doesn't declare.
+
+Objects and list items are checked to the bottom. A problem's path is the data file's name, `#`, then the value's path: `data.json#properties[2].price`, `data.json#properties[0].address.city`, `data.json#properties[1].photos[3]`. `package` runs the same checks as `validate` and still writes the package.
+
 ### Token values
 
 | Type | Accepted values |
@@ -477,7 +487,7 @@ The `opervia-theme` tool works on one theme folder at a time.
 
 ```text
 opervia-theme init <folder>
-opervia-theme validate <theme>
+opervia-theme validate <theme> [--data <file>]
 opervia-theme render <theme> --layout <name> [--site <file>] [--data <file>] [--key <value>] [--url <origin>] [--out <file>]
 opervia-theme dev <theme> [--port <number>] [--site <file>] [--data <file>]
 opervia-theme package <theme> [--out <folder>]
@@ -486,7 +496,7 @@ opervia-theme package <theme> [--out <folder>]
 | Command | What it does |
 |---|---|
 | `init` | Creates the starter theme in a new or empty folder: a `home` list layout, a `vehicle` record layout, a `hero` component with a `richtext` intro, a `site-nav` component with a `list` of links placed twice by section id (`main-nav`, `footer-nav`), three snippets, `assets/theme.css` and a logo, plus sample `site.json` and `data.json` to render with. It never writes into a folder that has anything in it (exit `2`). |
-| `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
+| `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. It also checks [sample data](#sample-data) against the theme's data schemas: `--data <file>`, or else the theme folder's `data.json`, or else its `dev/data.json`. Those problems are warnings. A `--data` file that can't be read is `data.invalid_json` (exit `1`); the theme folder's own file that can't be read is left unchecked, with a note on standard error, because it isn't part of the theme. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 | `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
 | `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Package file](#package-file-optheme), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`; more than 9,999 files or 50,000,000 bytes in all is `package.too_large`. |
@@ -499,7 +509,7 @@ opervia-theme package <theme> [--out <folder>]
 |---|---|
 | `--layout <name>` | Required. The layout to render, e.g. `home` for `layouts/home.liquid`. |
 | `--site <file>` | Site values ([Site values](#site-values)). Without it, theme defaults apply. |
-| `--data <file>` | Data, a JSON object of lists, e.g. `{ "inventory": [ … ] }`. Read with the same strict JSON rules as theme files. |
+| `--data <file>` | Data, a JSON object of lists, e.g. `{ "inventory": [ … ] }`. Read with the same strict JSON rules as theme files, then checked against the theme's data schemas ([sample data](#sample-data) warnings). `render` reads no data unless `--data` names a file. |
 | `--key <value>` | For a `record` layout: the value of its `data.key` property to show. |
 | `--url <origin>` | The site's origin for `site.url` and `absolute_url`, e.g. `https://www.example.com`. Without it there is none, and `absolute_url` leaves paths as they are. A value that isn't an origin is `render.error` (exit `1`). |
 | `--out <file>` | Write the HTML to this file (UTF-8) instead of standard output. |
@@ -532,7 +542,7 @@ It answers this machine only: a connection that doesn't come from a loopback add
 | `/<layout>/<key>` | A `record` layout, showing the record whose `data.key` property is `<key>`. |
 | `/assets/<path>` | A file from the theme's `assets/` folder, with its content type. |
 
-- **Site values and data:** `--site` and `--data`, or else the theme folder's own `site.json` and `data.json` when they exist (the starter has both), or else none.
+- **Site values and data:** `--site` and `--data`, or else the theme folder's own `site.json` and `data.json` when they exist (the starter has both), or else none. With no `data.json`, the data is `dev/data.json` if it exists. [Sample data](#sample-data) warnings go to the console with the theme's warnings.
 - **Problems:** any error from the theme, the site file, the data file or the render is shown as an error page (status 500) that lists each problem's path, code and message. Unlike `render`, errors in the site's values also show the error page instead of the page. Warnings, from the theme or the site (`site.list_too_long`), are printed to the console and the page is served.
 - **Not found (404):** an unknown layout or record, a record layout without a key, a key on a layout that isn't a record layout, or a missing asset. The page lists the theme's layouts.
 - **Assets:** every `/assets/…` request is resolved to a full path on disk, and anything outside the theme's `assets/` folder is not found (404). The path is checked as the browser sent it, before any clean-up, so `../`, `%2e%2e/`, `..%2f`, `..%5c` and absolute paths are all refused. Segments that are `.` or `..`, `\` (encoded or not, on every OS), encoded `/`, drive letters and NUL are refused even when they would stay inside the folder, and so are links (symbolic links or junctions).
@@ -548,7 +558,7 @@ Started with a `.optheme` package instead, it checks and renders the package exa
 | Tool | Arguments | Returns |
 |---|---|---|
 | `validate_theme` | none | `valid`, the number of `errors` and `warnings`, and every problem, as `validate` finds them. |
-| `render_layout` | `layout`; optional `key`, `site`, `data`, `url` | The `html` (null when a problem stopped the render) and every problem, as `render` finds them. Without `site` or `data`, the theme folder's own `site.json` and `data.json` are used when they exist, as in `dev`. `url` is `site.url`, as `render --url`; without it there is none. |
+| `render_layout` | `layout`; optional `key`, `site`, `data`, `url` | The `html` (null when a problem stopped the render) and every problem, as `render` finds them. Without `site` or `data`, the theme folder's own `site.json` and `data.json` (else `dev/data.json`) are used when they exist, as in `dev`. [Sample data](#sample-data) warnings are among the problems; `validate_theme` reports them too, for the default data file. `url` is `site.url`, as `render --url`; without it there is none. |
 | `explain_problem` | `code` | This page's entry for the code: its category, severity, when it is raised and what its path points at. |
 | `describe_format` | none | This page. |
 | `scaffold_component` | `name`; optional `variants` | Creates `components/<name>/<name>.liquid` and `<name>.schema.json`, with a `headline` and a `link` field, valid with no warnings. Never overwrites. |
@@ -652,6 +662,9 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `data.invalid_schema` | A data schema (`data/<list>.schema.json`) can't be read as JSON, or breaks a rule: `name` isn't the file name, a type isn't a data field type, `choice` without `options`, `maxLength` below 1, `object` without `fields`, `list` without `item`, or a `key` that isn't a `text` or `number` field. Also: a `record` layout's `data.key` differs from its list's schema `key`. | the schema file, or the layout |
 | `data.nesting_too_deep` | A data schema nests `object` and `list` fields more than two levels below the record. | the schema file |
 | `data.missing_schema` | **Warning.** A layout reads a list (`data.source`) that has no `data/<list>.schema.json`. | the layout |
+| `data.missing_field` | **Warning.** A sample data record, or an object in it, has no value (or `null`) for a field its schema marks `required`. | the data file, `#`, the field, e.g. `data.json#properties[2].title` |
+| `data.invalid_field_type` | **Warning.** A sample data value doesn't fit its field's type: `"15990"` for a `number`, an unsafe `link`, an `image` without a safe `url`, a `date` that isn't ISO 8601, text longer than `maxLength`, a value not in `options`; or the list isn't a list of objects. | the data file, `#`, the value, e.g. `data.json#properties[2].price` |
+| `data.unknown_field` | **Warning.** A sample data record, or an object in it, has a field its schema doesn't declare. | the data file, `#`, the field |
 
 ### Render
 

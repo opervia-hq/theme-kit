@@ -23,6 +23,8 @@ internal static class CliApp
         commands:
           init <folder>         Create a starter theme in a new or empty folder.
           validate <theme>      Check a theme: its files, theme.json, schemas and templates.
+              --data <file>     Sample data to check against the theme's data schemas.
+                                Default: the theme folder's data.json, else dev/data.json, if any.
           render <theme>        Render one layout to HTML.
               --layout <name>   Layout to render (required), e.g. home.
               --site <file>     Site values (site.json). Default: none, so theme defaults apply.
@@ -49,6 +51,7 @@ internal static class CliApp
         """;
 
     private static readonly HashSet<string> NoOptions = [];
+    private static readonly HashSet<string> ValidateOptions = ["--data"];
     private static readonly HashSet<string> RenderOptions = ["--layout", "--site", "--data", "--key", "--url", "--out"];
     private static readonly HashSet<string> DevOptions = ["--port", "--site", "--data"];
     private static readonly HashSet<string> PackageOptions = ["--out"];
@@ -67,7 +70,7 @@ internal static class CliApp
             {
                 "help" or "--help" or "-h" => Help(stdout),
                 "init" => Init(CliArguments.Parse(args, NoOptions), stdout),
-                "validate" => Validate(CliArguments.Parse(args, NoOptions), stdout, stderr),
+                "validate" => Validate(CliArguments.Parse(args, ValidateOptions), stdout, stderr),
                 "render" => await RenderAsync(CliArguments.Parse(args, RenderOptions), stdout, stderr),
                 "package" => Package(CliArguments.Parse(args, PackageOptions), stdout, stderr),
                 "dev" => await DevAsync(CliArguments.Parse(args, DevOptions), stdout),
@@ -115,15 +118,17 @@ internal static class CliApp
     private static int Validate(CliArguments args, TextWriter stdout, TextWriter stderr)
     {
         var themeDirectory = args.SinglePositional("a theme folder");
+        var dataFile = args.Option("--data") is { } given ? RequireFile(given, "--data") : null;
         var check = Check(themeDirectory);
+        var problems = check.Problems.Concat(SampleDataProblems(check, dataFile ?? DataLoader.DefaultFile(themeDirectory), given: dataFile is not null, stderr)).ToList();
 
-        WriteProblems(stdout, check.Problems);
-        var errors = check.Errors.Count();
-        var warnings = check.Warnings.Count();
+        WriteProblems(stdout, problems);
+        var errors = problems.Count(p => p.IsError);
+        var warnings = problems.Count(p => !p.IsError);
         stderr.WriteLine(errors + warnings == 0
             ? $"{themeDirectory}: no problems"
             : $"{themeDirectory}: {Count(errors, "error")}, {Count(warnings, "warning")}");
-        return check.IsValid ? ExitOk : ExitProblems;
+        return errors == 0 ? ExitOk : ExitProblems;
 
         static string Count(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
     }
@@ -176,6 +181,7 @@ internal static class CliApp
             }
 
             data = loaded.Data;
+            siteProblems.AddRange(DataChecker.Check(check.Theme!, data, Path.GetFileName(dataFile)));
         }
 
         RenderResult result;
@@ -229,6 +235,7 @@ internal static class CliApp
         var check = Check(themeDirectory);
         var read = ThemeFiles.FromFolder(themeDirectory);
         var problems = check.Problems.Concat(read.Problems).ToList();
+        problems.AddRange(SampleDataProblems(check, DataLoader.DefaultFile(themeDirectory), given: false, stderr));
         if (!problems.Any(p => p.IsError))
         {
             problems.AddRange(ThemePackage.CheckLimits(read.Files));
@@ -251,6 +258,33 @@ internal static class CliApp
         stdout.WriteLine($"size: {bytes.Length} bytes");
         stdout.WriteLine($"sha256: {Convert.ToHexStringLower(SHA256.HashData(bytes))}");
         return ExitOk;
+    }
+
+    /// <summary>
+    /// Sample data checked against the theme's data schemas (decision 0006): warnings only. A file given with
+    /// <c>--data</c> that can't be read is an error, as in <c>render</c>; the theme folder's own file that can't be read is
+    /// left unchecked, with a note, because it isn't part of the theme.
+    /// </summary>
+    private static IReadOnlyList<Problem> SampleDataProblems(ThemeCheckResult check, string? dataFile, bool given, TextWriter stderr)
+    {
+        if (dataFile is null || check.Theme is not { } theme)
+        {
+            return [];
+        }
+
+        var loaded = DataLoader.Load(dataFile);
+        if (loaded.Data is { } data)
+        {
+            return DataChecker.Check(theme, data, Path.GetFileName(dataFile));
+        }
+
+        if (given)
+        {
+            return loaded.Problems;
+        }
+
+        stderr.WriteLine($"{dataFile}: not checked against the data schemas: {loaded.Problems[0].Message}");
+        return [];
     }
 
     /// <summary>This tool's version, without the source revision: written into packages as <c>themeKit</c>.</summary>

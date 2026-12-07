@@ -14,6 +14,23 @@ public static class DataLoader
 {
     public const string DefaultFileName = "data.json";
 
+    /// <summary>The second place a theme folder may keep sample data: <c>dev/data.json</c>.</summary>
+    public const string DevFileName = "dev/data.json";
+
+    /// <summary>
+    /// The sample data file for a theme folder when none is given: its <c>data.json</c>, else its <c>dev/data.json</c>, else
+    /// null. A package has none: its folder isn't a theme folder.
+    /// </summary>
+    public static string? DefaultFile(string themePath)
+    {
+        if (!Directory.Exists(themePath))
+        {
+            return null;
+        }
+
+        return new[] { DefaultFileName, DevFileName }.Select(name => Path.Combine(themePath, name)).FirstOrDefault(File.Exists);
+    }
+
     private static readonly JsonDocumentOptions Options = new()
     {
         AllowTrailingCommas = false,
