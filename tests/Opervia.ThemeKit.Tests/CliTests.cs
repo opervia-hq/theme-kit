@@ -305,6 +305,8 @@ public class CliTests
         var run = await CliRunner.RunAsync("render", harness.Theme.Root, "--layout", "home", "--data", data);
 
         Assert.That((run.ExitCode, run.Stdout), Is.EqualTo((Problems, "")));
-        Assert.That(run.StderrLines, Is.EqualTo(new[] { "layouts/home.liquid: render.error: comparison of String with Integer failed" }));
+        Assert.That(run.StderrLines, Has.Length.EqualTo(2));
+        Assert.That(run.StderrLines[0], Does.EndWith("data.json#inventory[0].price: data.invalid_field_type: warning: Must be a number, found text (\"15990\")."), "the schema says price is a number");
+        Assert.That(run.StderrLines[1], Is.EqualTo("layouts/home.liquid: render.error: comparison of String with Integer failed"));
     }
 }

@@ -40,6 +40,7 @@ public class FormatSpecTests
         {
             ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle, ProblemCodes.SiteListTooLong,
             ProblemCodes.SiteUnknownField, ProblemCodes.DefaultsUnknownField, ProblemCodes.DataMissingSchema,
+            ProblemCodes.DataMissingField, ProblemCodes.DataInvalidFieldType, ProblemCodes.DataUnknownField,
         }));
         Assert.That(FormatSpec.Explain(ProblemCodes.TemplateUnsafeUrl)!.RaisedWhen, Does.StartWith("An output starts"), "the **Warning.** marker is removed");
     }

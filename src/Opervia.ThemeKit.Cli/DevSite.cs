@@ -118,11 +118,15 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
         problems.AddRange(resolution.Problems);
 
         var data = new JsonObject();
-        if (InputFile(dataFile, DataLoader.DefaultFileName) is { } dataInput)
+        if ((dataFile ?? (IsPackage ? null : DataLoader.DefaultFile(themeRoot))) is { } dataInput)
         {
             var loaded = DataLoader.Load(dataInput);
             problems.AddRange(loaded.Problems);
             data = loaded.Data ?? data;
+            if (loaded.Data is not null)
+            {
+                problems.AddRange(DataChecker.Check(theme, loaded.Data, Path.GetFileName(dataInput)));
+            }
         }
 
         // Site and data warnings (e.g. site.list_too_long) don't block the page; like theme warnings, they go to the console.

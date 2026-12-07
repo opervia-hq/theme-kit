@@ -291,7 +291,9 @@ public class McpServerTests
         var result = Structured(await server.CallToolAsync("render_layout", new JsonObject { ["layout"] = "home" }));
 
         AssertHtmlIsExplicitlyNull(result);
-        var problem = result["problems"]!.AsArray().Single()!;
+        var problems = result["problems"]!.AsArray();
+        Assert.That(problems.Select(p => (p!["path"]!.GetValue<string>(), p["code"]!.GetValue<string>())).First(), Is.EqualTo(("data.json#inventory[0].price", "data.invalid_field_type")), "the starter's schema says price is a number");
+        var problem = problems.Single(p => p!["code"]!.GetValue<string>() == "render.error")!;
         Assert.That(problem["path"]!.GetValue<string>(), Is.EqualTo("layouts/home.liquid"));
         Assert.That(problem["code"]!.GetValue<string>(), Is.EqualTo("render.error"));
         Assert.That(problem["message"]!.GetValue<string>(), Is.EqualTo("comparison of String with Integer failed"));

@@ -76,6 +76,11 @@ public static class ProblemCodes
     public const string DataNestingTooDeep = "data.nesting_too_deep";
     public const string DataMissingSchema = "data.missing_schema";
 
+    // Warnings raised when sample data is checked against the theme's data schemas.
+    public const string DataMissingField = "data.missing_field";
+    public const string DataInvalidFieldType = "data.invalid_field_type";
+    public const string DataUnknownField = "data.unknown_field";
+
     // Raised when a render fails.
     public const string RenderMaxStepsExceeded = "render.max_steps_exceeded";
     public const string RenderMaxRecursionExceeded = "render.max_recursion_exceeded";
