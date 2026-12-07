@@ -1,7 +1,11 @@
 <nav class="site-nav site-nav--{{ variant }}">
   <ul>
     {% for item in fields.links %}
-      <li><a href="{{ item.url | safe_url }}">{{ item.label }}</a></li>
+      {% comment %} A link the site set unsafely is left out of its item: skip the item rather than write href="". {% endcomment %}
+      {% assign url = item.url | safe_url %}
+      {% if url != blank %}
+        <li><a href="{{ url }}">{{ item.label }}</a></li>
+      {% endif %}
     {% endfor %}
   </ul>
 </nav>

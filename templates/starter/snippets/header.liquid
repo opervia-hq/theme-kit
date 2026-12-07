@@ -1,7 +1,8 @@
 <header class="site-header">
   <a href="/">
-    {% if brand.logo %}
-      <img src="{{ brand.logo.url | safe_url }}" alt="{{ brand.logo.alt }}" width="{{ brand.logo.width }}" height="{{ brand.logo.height }}">
+    {% assign logo_url = brand.logo.url | safe_url %}
+    {% if logo_url != blank %}
+      <img src="{{ logo_url }}" alt="{{ brand.logo.alt }}" width="{{ brand.logo.width }}" height="{{ brand.logo.height }}">
     {% endif %}
   </a>
   {% if brand.tagline %}<p class="tagline">{{ brand.tagline }}</p>{% endif %}

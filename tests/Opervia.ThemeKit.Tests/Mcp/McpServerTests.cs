@@ -121,7 +121,9 @@ public class McpServerTests
     public async Task Validate_theme_reports_every_problem_with_path_code_and_severity()
     {
         File.WriteAllText(Path.Combine(theme, "snippets", "head.liquid"), "{% if %}");
-        File.AppendAllText(Path.Combine(theme, "components", "hero", "hero.liquid"), "<a href=\"{{ fields.cta_link }}\">x</a>");
+        var hero = Path.Combine(theme, "components", "hero", "hero.liquid");
+        File.AppendAllText(hero, "<a href=\"{{ fields.cta_link }}\">x</a>");
+        var unsafeLine = File.ReadAllText(hero).Split('\n').Length;     // the appended line is the last one
         await using var server = await McpServerProcess.StartAsync(theme);
 
         var result = Structured(await server.CallToolAsync("validate_theme"));
@@ -135,7 +137,7 @@ public class McpServerTests
         Assert.That(parse["severity"]!.GetValue<string>(), Is.EqualTo("error"));
         var warning = problems.Single(p => p["code"]!.GetValue<string>() == "template.unsafe_url");
         Assert.That(warning["severity"]!.GetValue<string>(), Is.EqualTo("warning"));
-        Assert.That(warning["text"]!.GetValue<string>(), Does.StartWith("components/hero/hero.liquid:11: template.unsafe_url: warning: "));
+        Assert.That(warning["text"]!.GetValue<string>(), Does.StartWith($"components/hero/hero.liquid:{unsafeLine}: template.unsafe_url: warning: "));
     }
 
     // render_layout

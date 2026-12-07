@@ -86,6 +86,34 @@ public class StarterThemeTests
         Assert.That(html, Does.Contain("<nav class=\"site-nav site-nav--stacked\">"), "defaults.footer-nav");
     }
 
+    [TestCase("home", null)]
+    [TestCase("vehicle", "2023-example-sedan")]
+    public async Task Starter_writes_no_empty_links_when_site_links_are_refused(string layout, string? key)
+    {
+        // Every link and image URL the site can set, made unsafe. Refused values fall back to theme values or are left
+        // out; either way no element may be written with an empty href or src.
+        var check = ThemeCheck.Run(Starter);
+        var siteFile = SiteLoader.Parse("""
+            {
+              "brand": { "logo": { "url": "javascript:alert(1)", "alt": "Example Motors", "width": 160, "height": 40 } },
+              "sections": {
+                "hero": { "fields": { "cta_link": "javascript:alert(1)", "image": { "url": "javascript:alert(1)", "alt": "Example", "width": 10, "height": 10 } } },
+                "main-nav": { "fields": { "links": [ { "label": "Inventory", "url": "/" }, { "label": "Bad", "url": "javascript:alert(1)" }, { "label": "No link" }, { "label": "Contact", "url": "mailto:sales@example.com" } ] } }
+              }
+            }
+            """).Site!;
+        var site = SiteResolver.Resolve(check.Theme!, siteFile, sectionIds: check.Renderer!.SectionIds);
+        var html = (await check.Renderer!.RenderAsync(layout, site.Site, DataLoader.Load(Path.Combine(Starter, "data.json")).Data!, key)).Html!;
+
+        Assert.That(site.Problems.Select(p => p.Code), Does.Contain(ProblemCodes.SiteInvalidLink));
+        Assert.That(html, Does.Not.Contain("javascript:"));
+        Assert.That(Regex.Matches(html, "(?:href|src)=\"\\s*\"").Select(m => m.Value), Is.Empty, "empty href or src");
+        var nav = Regex.Match(html, "<nav class=\"site-nav site-nav--bar\">(.*?)</nav>", RegexOptions.Singleline).Groups[1].Value;
+        Assert.That(Regex.Matches(nav, "<li>.*?</li>", RegexOptions.Singleline).Select(m => Regex.Replace(m.Value, "\\s+", " ")),
+            Is.EqualTo(new[] { "<li><a href=\"/\">Inventory</a></li>", "<li><a href=\"mailto:sales@example.com\">Contact</a></li>" }),
+            "items whose link was refused or missing are skipped");
+    }
+
     [Test]
     public void Starter_uses_only_generic_sample_content()
     {
