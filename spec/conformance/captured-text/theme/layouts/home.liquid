@@ -1,0 +1,26 @@
+---
+{ "data": { "source": "inventory", "mode": "list" } }
+---
+{%- capture page_title -%}{{ records.first.title }} &middot; Captured text{%- endcapture -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <title>{{ page_title | strip_html | truncate: 20 }}</title>
+  <meta name="description" content="{{ page_title | strip_html }}">
+  {% theme_styles %}
+</head>
+<body>
+  {% for record in records %}
+    {% capture label %}<b>{{ record.title }}</b>{% endcapture %}
+    <article>
+      <h2>{{ label }}</h2>
+      <p class="truncate">{{ label | truncate: 12 }}</p>
+      <p class="strip-html">{{ label | strip_html }}</p>
+      <p class="strip-html-truncate">{{ label | strip_html | truncate: 9 }}</p>
+      <p class="truncatewords">{{ label | strip_html | truncatewords: 2 }}</p>
+      <p class="upcase">{{ label | strip_html | upcase }}</p>
+      <p class="append">{{ label | strip_html | append: record.title }}</p>
+    </article>
+  {% endfor %}
+</body>
+</html>

@@ -57,11 +57,104 @@ public class SandboxTests
     [Test]
     public async Task Rule1_captured_data_is_escaped_exactly_once()
     {
-        // capture stores its output already encoded; writing it out must not encode it again (no &amp;lt;).
+        // capture stores its output already encoded; writing it out must not encode it again (no &amp;lt;). A filter
+        // works on the visible text, markup included, and its result is ordinary text, encoded once.
         var html = await new EngineHarness().RenderHtmlAsync("{% capture c %}<b>{{ x }}</b>{% endcapture %}{{ c }}|{{ c | upcase }}", new JsonObject { ["x"] = Script });
 
-        Assert.That(html, Is.EqualTo($"<b>{Escaped}</b>|<B>{Escaped.ToUpperInvariant()}</B>"));
+        Assert.That(html, Is.EqualTo($"<b>{Escaped}</b>|&lt;B&gt;&lt;SCRIPT&gt;ALERT(1)&lt;/SCRIPT&gt;&lt;/B&gt;"));
         Assert.That(html, Does.Not.Contain("&amp;"));
+    }
+
+    private const string Captured = "{% capture c %}{{ x }}{% endcapture %}";
+
+    // A string filter on a captured value gives the same output as on the raw value: the visible text, encoded once.
+    [TestCase("truncate: 9")]
+    [TestCase("truncate: 7, ''")]
+    [TestCase("truncate: 30")]
+    [TestCase("truncatewords: 2")]
+    [TestCase("strip_html")]
+    [TestCase("strip_newlines")]
+    [TestCase("newline_to_br")]
+    [TestCase("downcase")]
+    [TestCase("upcase")]
+    [TestCase("capitalize")]
+    [TestCase("replace: '&', 'and'")]
+    [TestCase("replace_first: 'Jerry', 'J'")]
+    [TestCase("remove: '<b>'")]
+    [TestCase("append: '!'")]
+    [TestCase("prepend: '>'")]
+    [TestCase("slice: 4, 3")]
+    [TestCase("split: ' ' | join: '_'")]
+    [TestCase("strip")]
+    [TestCase("escape")]
+    [TestCase("escape_once")]
+    [TestCase("url_encode")]
+    [TestCase("size")]
+    [TestCase("raw")]
+    [TestCase("default: 'none'")]
+    [TestCase("strip_html | truncate: 8")]
+    public async Task Rule1_filters_on_captured_text_match_the_raw_value(string filters)
+    {
+        var model = new JsonObject { ["x"] = "  Tom & <b>Jerry</b>\nCafé « Crème » 'n' \"Co\"  " };
+        var engine = new EngineHarness();
+
+        var raw = await engine.RenderHtmlAsync($"{{{{ x | {filters} }}}}", model);
+        var captured = await engine.RenderHtmlAsync($"{Captured}{{{{ c | {filters} }}}}", model);
+
+        Assert.That(captured, Is.EqualTo(raw));
+    }
+
+    [TestCase("truncate: 9", "Tom &amp; ...", TestName = "Rule1_filters_on_captured_text(truncate never cuts an entity)")]
+    [TestCase("strip_html", "Tom &amp; Jerry", TestName = "Rule1_filters_on_captured_text(strip_html encodes once)")]
+    [TestCase("truncatewords: 2", "Tom &amp;...", TestName = "Rule1_filters_on_captured_text(truncatewords)")]
+    [TestCase("downcase", "tom &amp; &lt;b&gt;jerry&lt;/b&gt;", TestName = "Rule1_filters_on_captured_text(downcase)")]
+    public async Task Rule1_filters_on_captured_text(string filters, string expected)
+    {
+        var html = await new EngineHarness().RenderHtmlAsync($"{Captured}{{{{ c | {filters} }}}}", new JsonObject { ["x"] = "Tom & <b>Jerry</b>" });
+        Assert.That(html, Is.EqualTo(expected));
+    }
+
+    // Fluid's own captured value kept "don't encode" through its string filters, so these wrote x unencoded.
+    [TestCase("{{ c | append: x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(append)")]
+    [TestCase("{{ c | prepend: x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(prepend)")]
+    [TestCase("{{ c | replace: 'a', x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(replace)")]
+    [TestCase("{{ c | replace_first: 'a', x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(replace_first)")]
+    [TestCase("{{ c | truncate: 2, x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(truncate)")]
+    [TestCase("{{ c | upcase | append: x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(after another filter)")]
+    [TestCase("{{ 'z' | append: c | append: x }}", TestName = "Rule1_filter_arguments_on_captured_text_are_encoded(as an argument)")]
+    public async Task Rule1_filter_arguments_on_captured_text_are_encoded(string output)
+    {
+        var html = await new EngineHarness().RenderHtmlAsync("{% capture c %}abc{% endcapture %}" + output, new JsonObject { ["x"] = Script });
+
+        Assert.That(html, Does.Contain(Escaped));
+        Assert.That(html, Does.Not.Contain("<"));
+    }
+
+    [Test]
+    public async Task Rule1_captured_text_compares_as_its_visible_text()
+    {
+        var template = Captured + "{% assign a = c %}{{ a }}|{% if c == x %}eq{% endif %}{% if c == 'Tom &amp; Jerry' %}encoded{% endif %}|"
+            + "{% if c contains '& J' %}has{% endif %}|{{ c.size }}|{{ c.first }}|{% case c %}{% when x %}when{% endcase %}|"
+            + "{% capture e %}  {% endcapture %}{% if e == blank %}blank{% endif %}{% if e %}+truthy{% endif %}|"
+            + "{% capture n %}{{ 2 }}{% endcapture %}{{ n | plus: 1 }}";
+
+        var html = await new EngineHarness().RenderHtmlAsync(template, new JsonObject { ["x"] = "Tom & Jerry" });
+
+        Assert.That(html, Is.EqualTo("Tom &amp; Jerry|eq|has|11|T|when|blank+truthy|3"));
+    }
+
+    [Test]
+    public async Task Rule1_captured_text_keeps_its_markup_when_written_out_anywhere()
+    {
+        // Nested captures, a snippet argument and a capture left by break: written unchanged, filtered as text.
+        var engine = new EngineHarness().WithPartial("card", "{{ v }}|{{ v | strip_html }}");
+        var template = "{% capture c %}<b>{{ x }}</b>{% endcapture %}{% capture d %}<i>{{ c }}</i>{% endcapture %}{{ d }}|"
+            + "{% render 'card', v: c %}|"
+            + "{% for i in (1..3) %}{% capture f %}{{ x }}{% break %}{% endcapture %}{% endfor %}{{ f | size }}";
+
+        var html = await engine.RenderHtmlAsync(template, new JsonObject { ["x"] = "a&b" });
+
+        Assert.That(html, Is.EqualTo("<i><b>a&amp;b</b></i>|<b>a&amp;b</b>|a&amp;b|3"));
     }
 
     // §6.2 Neutralize raw.

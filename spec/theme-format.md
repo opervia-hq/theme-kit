@@ -318,7 +318,7 @@ A section without an id uses steps 2, 4 and 5. So a site value under the compone
 
 ### Output and limits
 
-All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. The one exception is [rich text](#rich-text), which is written as the subset's HTML.
+All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. Filters, comparisons, `contains` and `size` see a captured value's visible text, with the entities decoded, so a filter gives the same result as on the raw value, and that result is encoded once. With `Tom & <b>Jerry</b>` captured as `c`, `{{ c | truncate: 9 }}` writes `Tom &amp; ...` (an entity is never cut) and `{{ c | strip_html }}` writes `Tom &amp; Jerry`. Markup written in the capture is text to a filter as well: `strip_html` removes it, and other filters write it as encoded text. The one exception is [rich text](#rich-text), which is written as the subset's HTML.
 
 ### Rich text
 
@@ -589,5 +589,6 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `fonts` | [Fonts](#fonts): `@font-face` rules for the chosen option only (default and site choices, weights and styles), fallbacks, a string option, a font token without options, and an unchosen option adding nothing. |
 | `richtext` | [Rich text](#rich-text): a `richtext` field from the site, from the schema default and inside list items, the `markdown` filter on record data, hostile Markdown (HTML, `javascript:` links, entity tricks), text outside the subset, and a filter on rich text giving encoded text. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
+| `captured-text` | Filters on `{% capture %}` output: `truncate`, `truncatewords`, `strip_html`, `upcase` and `append` work on the visible text of hostile, accented and entity-bearing values, never cut an entity, and encode their result once. |
 
 The suite runs with `dotnet test`. To add a case, add a folder; it is picked up automatically.
