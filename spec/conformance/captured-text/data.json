@@ -1,0 +1,7 @@
+{
+  "inventory": [
+    { "title": "Tom & <b>Jerry</b>" },
+    { "title": "Château « Crème »" },
+    { "title": "<script>alert(1)</script> & co" }
+  ]
+}

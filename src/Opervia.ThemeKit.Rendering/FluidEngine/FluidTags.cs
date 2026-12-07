@@ -1,22 +1,45 @@
 using System.Text.Encodings.Web;
 using Fluid;
 using Fluid.Ast;
+using Fluid.Parser;
 using Fluid.Values;
 using Opervia.ThemeKit.Format;
 using static Parlot.Fluent.Parsers;
 
 namespace Opervia.ThemeKit.Rendering.FluidEngine;
 
-/// <summary><c>{% section "name", id: "…", arg: value %}</c> and <c>{% theme_styles %}</c> (spec §5.5) on Fluid.</summary>
+/// <summary>
+/// <c>{% section "name", id: "…", arg: value %}</c> and <c>{% theme_styles %}</c> (spec §5.5) on Fluid, and the value
+/// <c>{% capture %}</c> stores (<see cref="FluidCapturedValue"/>).
+/// </summary>
 internal static class FluidTags
 {
     public const string Section = "section";
     public const string ThemeStyles = "theme_styles";
+    private const string Capture = "capture";
 
     public static void Register(ThemeFluidParser parser)
     {
         parser.RegisterParserTag(Section, parser.SectionTagSyntax, RenderSectionAsync);
         parser.RegisterEmptyTag(ThemeStyles, WriteThemeStyles);
+
+        // Fluid's own capture still parses and runs; only the value it stores is replaced. The capture stays a child of
+        // the wrapper, so template analysis still sees it.
+        parser.RegisteredTags[Capture] = parser.RegisteredTags[Capture].Then<Statement>(statement => statement is CaptureStatement capture
+            ? new ParserBlockStatement<CaptureStatement>(Capture, capture, [capture], CaptureAsync)
+            : statement);
+    }
+
+    /// <summary>Runs Fluid's capture, then stores its output as a <see cref="FluidCapturedValue"/>.</summary>
+    private static async ValueTask<Completion> CaptureAsync(CaptureStatement capture, IReadOnlyList<Statement> statements, IFluidOutput output, TextEncoder encoder, TemplateContext context)
+    {
+        var completion = await capture.WriteToAsync(output, encoder, context);
+        if (context.GetValue(capture.Identifier) is StringValue { Encode: false } captured)
+        {
+            context.SetValue(capture.Identifier, new FluidCapturedValue(captured.ToStringValue(context)));
+        }
+
+        return completion;
     }
 
     /// <summary>
