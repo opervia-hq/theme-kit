@@ -311,7 +311,7 @@ A section without an id uses steps 2, 4 and 5. So a site value under the compone
 | `asset_url` | `{{ "img/logo.png" \| asset_url }}` | `/assets/img/logo.png` (each path part URL-escaped) |
 | `safe_url` | `{{ fields.cta_link \| safe_url }}` | The URL unchanged when it is [safe](#links-and-styles), otherwise `""`. |
 | `absolute_url` | `{{ "/inventory" \| absolute_url }}` | `https://www.example.com/inventory`: `site.url` before a path that starts with one `/`. Without a `site.url` the path is unchanged. Any other [safe](#links-and-styles) URL (absolute, `//host/…`, relative without a leading `/`) is unchanged; an unsafe URL becomes `""`. For canonical links, Open Graph tags and sitemaps. |
-| `markdown` | `{{ record.description \| markdown }}` | The value as HTML from the [rich text](#rich-text) subset, like a `richtext` field. Any value is accepted (numbers become text, nil becomes `""`); it is still untrusted, and the subset is what keeps it safe. |
+| `markdown` | `{{ record.description \| markdown }}` | The value as HTML from the [rich text](#rich-text) subset, like a `richtext` field. Text and numbers are rendered (a number as its text); nil, `true`, `false`, arrays and objects render `""`. The value is still untrusted, and the subset is what keeps it safe. |
 | `raw` | `{{ value \| raw }}` | Same as `{{ value }}`: still HTML-encoded. |
 
 `money` and `number` also accept numeric strings such as `"32990"`; any other value is returned unchanged.
