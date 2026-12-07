@@ -132,6 +132,37 @@ public class SandboxTests
         Assert.That(await new EngineHarness().RenderHtmlAsync(template, new JsonObject { ["x"] = markdown }), Is.EqualTo(expected));
     }
 
+    // markdown on each kind of value in the data: text and numbers are Markdown; nothing else has text to render,
+    // and the engine's own way of printing it (e.g. {"a"=>1}) must not reach the page.
+    [TestCase("\"*a*\"", "<p><em>a</em></p>", TestName = "Markdown_filter_value_kind(string)")]
+    [TestCase("\"\"", "", TestName = "Markdown_filter_value_kind(empty string)")]
+    [TestCase("32990", "<p>32990</p>", TestName = "Markdown_filter_value_kind(integer)")]
+    [TestCase("-12.5", "<p>-12.5</p>", TestName = "Markdown_filter_value_kind(decimal)")]
+    [TestCase("null", "", TestName = "Markdown_filter_value_kind(null)")]
+    [TestCase("true", "", TestName = "Markdown_filter_value_kind(true)")]
+    [TestCase("false", "", TestName = "Markdown_filter_value_kind(false)")]
+    [TestCase("[]", "", TestName = "Markdown_filter_value_kind(empty array)")]
+    [TestCase("[\"*a*\", 1]", "", TestName = "Markdown_filter_value_kind(array)")]
+    [TestCase("{}", "", TestName = "Markdown_filter_value_kind(empty object)")]
+    [TestCase("{ \"a\": 1, \"b\": \"*x*\" }", "", TestName = "Markdown_filter_value_kind(object)")]
+    public async Task Markdown_filter_value_kind(string json, string expected)
+    {
+        var model = new JsonObject { ["x"] = JsonNode.Parse(json) };
+
+        Assert.That(await new EngineHarness().RenderHtmlAsync("[{{ x | markdown }}]", model), Is.EqualTo($"[{expected}]"));
+    }
+
+    [TestCase("{{ true | markdown }}", "", TestName = "Markdown_filter_literal(boolean)")]
+    [TestCase("{{ 'a,b' | split: ',' | markdown }}", "", TestName = "Markdown_filter_literal(array from a filter)")]
+    [TestCase("{{ x.missing | markdown }}", "", TestName = "Markdown_filter_literal(missing property)")]
+    [TestCase("{{ x | markdown | size }}", "0", TestName = "Markdown_filter_literal(result of an object is empty)")]
+    public async Task Markdown_filter_literal(string template, string expected)
+    {
+        var model = new JsonObject { ["x"] = new JsonObject { ["a"] = 1 } };
+
+        Assert.That(await new EngineHarness().RenderHtmlAsync(template, model), Is.EqualTo(expected));
+    }
+
     // safe_url: the one URL rule (UrlRules), as a filter.
 
     [TestCase("https://example.com/a?b=1", "https://example.com/a?b=1")]

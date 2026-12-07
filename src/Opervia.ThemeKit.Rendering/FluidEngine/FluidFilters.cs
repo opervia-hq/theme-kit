@@ -32,9 +32,14 @@ internal static class FluidFilters
         filters.AddFilter(ThemeRenderer.MarkdownFilter, Markdown);
     }
 
-    /// <summary>Any value as the Markdown subset's HTML (<see cref="Markdown.MarkdownSubset"/>); nil is <c>""</c>.</summary>
+    /// <summary>
+    /// A string or number as the Markdown subset's HTML (<see cref="Markdown.MarkdownSubset"/>). Anything else (nil,
+    /// booleans, arrays, objects) is <c>""</c>, so Fluid's own way of printing a value never reaches the page.
+    /// </summary>
     private static ValueTask<FluidValue> Markdown(FluidValue input, FilterArguments arguments, TemplateContext context) =>
-        ValueTask.FromResult<FluidValue>(new FluidHtmlValue(Rendering.Markdown.MarkdownSubset.ToHtml(input.ToStringValue(context))));
+        ValueTask.FromResult<FluidValue>(input.Type is FluidValues.String or FluidValues.Number
+            ? new FluidHtmlValue(Rendering.Markdown.MarkdownSubset.ToHtml(input.ToStringValue(context)))
+            : StringValue.Empty);
 
     /// <summary>
     /// <c>"/inventory"</c> → <c>https://www.example.com/inventory</c> with the request's site URL; without one, the path
