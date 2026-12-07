@@ -1,8 +1,11 @@
 name: CI
 
+# TEMPORARY: daily + manual while theme-kit is in active development.
+# Switch to `pull_request` + `push: branches: [main]` before publishing (build-order step 8).
 on:
-  push:
-  pull_request:
+  schedule:
+    - cron: '17 21 * * *'   # 21:17 UTC = 02:47 IST, daily
+  workflow_dispatch:
 
 permissions:
   contents: read
