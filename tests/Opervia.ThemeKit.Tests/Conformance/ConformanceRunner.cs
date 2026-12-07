@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -19,7 +20,7 @@ internal static partial class ConformanceRunner
     public const string RequestFile = "request.json";
     public const string ExpectedFile = "expected.html";
 
-    private static readonly HashSet<string> RequestProperties = ["layout", "key", "url", "problems"];
+    private static readonly HashSet<string> RequestProperties = ["layout", "key", "url", "problems", "package"];
 
     /// <summary>Null when the case passes; otherwise why it failed.</summary>
     public static async Task<string?> RunAsync(string caseDirectory, ITemplateEngine? engine = null)
@@ -39,7 +40,38 @@ internal static partial class ConformanceRunner
         }
 
         var problems = new List<Problem>();
-        var check = ThemeCheck.Run(Path.Combine(caseDirectory, ThemeFolder), engine);
+        var themeDirectory = Path.Combine(caseDirectory, ThemeFolder);
+        ThemeCheckResult check;
+        if (request.Package is { } package)
+        {
+            // Package the theme, compare the package's SHA-256, then check and render the theme as packaged.
+            var files = ThemeFiles.FromFolder(themeDirectory);
+            var loaded = ThemeLoader.Load(themeDirectory);
+            if (files.Problems.Count > 0 || loaded.Theme is null)
+            {
+                return $"the theme can't be packaged:{Lines(files.Problems.Concat(loaded.Problems))}";
+            }
+
+            var bytes = ThemePackage.Create(loaded.Theme.Manifest, files.Files, package.ThemeKit);
+            var sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
+            if (sha256 != package.Sha256)
+            {
+                return $"the package's SHA-256 differs.\nexpected: {package.Sha256}\nactual:   {sha256}\nentries:{Lines(files.Files.Paths)}";
+            }
+
+            var read = ThemePackage.Read(new MemoryStream(bytes));
+            if (read.Files is null)
+            {
+                return $"the package can't be read back:{Lines(read.Problems)}";
+            }
+
+            check = ThemeCheck.Run(read.Files, engine);
+        }
+        else
+        {
+            check = ThemeCheck.Run(themeDirectory, engine);
+        }
+
         problems.AddRange(check.Problems);
         if (check.Renderer is not { } renderer)
         {
@@ -110,7 +142,11 @@ internal static partial class ConformanceRunner
     public static string NormalizeHtml(string html) =>
         BetweenTags().Replace(Whitespace().Replace(html, " "), "><").Trim();
 
-    private sealed record Request(string Layout, string? Key, string? Url, IReadOnlyList<string> Problems);
+    private sealed record Request(string Layout, string? Key, string? Url, IReadOnlyList<string> Problems, PackageRequest? Package);
+
+    /// <param name="ThemeKit">The <c>themeKit</c> written into <c>package.json</c>, so the expected hash doesn't depend on the kit's version.</param>
+    /// <param name="Sha256">The package's expected SHA-256, lowercase hex.</param>
+    private sealed record PackageRequest(string ThemeKit, string Sha256);
 
     private static Request? ReadRequest(string path, out string failure)
     {
@@ -170,7 +206,22 @@ internal static partial class ConformanceRunner
             }
         }
 
-        return new Request(layout, key, url, problems);
+        PackageRequest? package = null;
+        if (json["package"] is { } packageNode)
+        {
+            if (packageNode is not JsonObject packageObject
+                || packageObject.Count != 2
+                || packageObject["themeKit"] is not JsonValue kitValue || !kitValue.TryGetValue<string>(out var themeKit)
+                || packageObject["sha256"] is not JsonValue hashValue || !hashValue.TryGetValue<string>(out var sha256))
+            {
+                failure = "\"package\" must be { \"themeKit\": \"<version>\", \"sha256\": \"<lowercase hex>\" }";
+                return null;
+            }
+
+            package = new PackageRequest(themeKit, sha256);
+        }
+
+        return new Request(layout, key, url, problems, package);
     }
 
     private static bool OptionalString(JsonObject json, string name, out string? value, ref string failure)

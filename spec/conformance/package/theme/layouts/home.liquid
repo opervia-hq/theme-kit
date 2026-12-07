@@ -1,0 +1,17 @@
+---
+{ "data": { "source": "items", "mode": "list", "pageSize": 10 } }
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Package</title>
+  {% theme_styles %}
+</head>
+<body>
+  {% section "hero" %}
+  <img src="{{ 'img/mark.svg' | asset_url }}" alt="">
+  <ul>
+    {% for record in records %}{% render "item", record: record %}{% endfor %}
+  </ul>
+</body>
+</html>

@@ -1,0 +1,1 @@
+Only .liquid files directly inside layouts/ are packaged.

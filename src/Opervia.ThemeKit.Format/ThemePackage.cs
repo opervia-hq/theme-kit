@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 
 namespace Opervia.ThemeKit.Format;
@@ -85,7 +86,10 @@ public static partial class ThemePackage
     private static byte[] ManifestBytes(ThemeManifest manifest, ThemeFiles files, string themeKitVersion)
     {
         using var buffer = new MemoryStream();
-        using (var json = new Utf8JsonWriter(buffer, new JsonWriterOptions { Indented = true, IndentSize = 2, NewLine = "\n" }))
+        // Only what JSON requires is escaped (", \ and control characters), so base64's "+" and "/" are written as they are
+        // and another implementation can reproduce the bytes. The default encoder would write "+" as +.
+        var options = new JsonWriterOptions { Indented = true, IndentSize = 2, NewLine = "\n", Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+        using (var json = new Utf8JsonWriter(buffer, options))
         {
             json.WriteStartObject();
             json.WriteNumber("packageVersion", PackageVersion);

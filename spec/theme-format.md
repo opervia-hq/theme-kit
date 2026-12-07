@@ -18,6 +18,40 @@ This file is the reference for a theme package, the site and data files it rende
 
 Names come from file and folder names: `layouts/home.liquid` is the layout `home`, `components/hero/` the component `hero`, `snippets/card.liquid` the snippet `card`. Only `.liquid` files directly inside `layouts/` and `snippets/` count. Any other file in the theme folder is ignored, so a theme can keep a README or sample `site.json` next to `theme.json`.
 
+### Package file (`.optheme`)
+
+A theme leaves a developer's machine as one file, written by [`opervia-theme package`](#command-line) (decision 0005). `validate`, `render`, `dev` and the MCP server read it wherever they take a theme folder, and check it exactly as packaged.
+
+**Contents.** Exactly the files the format defines: `theme.json`, the `.liquid` files directly inside `layouts/` and `snippets/`, each component's `<name>.liquid` and `<name>.schema.json`, and every file under `assets/`. Never a README, `site.json`, data files, `dev/` or any other file. Symbolic links and junctions are refused (`package.unsafe_path`), never followed.
+
+**The file** is a zip archive named `<name>-<version>.optheme`, from `theme.json`'s `name` and `version` (characters other than ASCII letters, digits, `.`, `_` and `-` become `-`; leading dots and hyphens are dropped). At its root, next to the theme's files, is `package.json`:
+
+```json
+{
+  "packageVersion": 1,
+  "name": "starter",
+  "version": "0.1.0",
+  "formatVersion": 1,
+  "themeKit": "1.0.0",
+  "files": {
+    "assets/theme.css": "sha256-0eEZB/0YnTef7zyM4oFd8eBIBU6ALsf+FwlHk1tBxpM=",
+    "layouts/home.liquid": "sha256-VVMlr5KihS7shOjmUGpgCEOEd/KpSNWhfGhfdtUpeeU=",
+    "theme.json": "sha256-bfGbd4ssQfAxpEa+kmGDv7pVWQVsO6dR+OZPXKB6Fao="
+  }
+}
+```
+
+`files` lists every other entry with `sha256-` and the base64 SHA-256 of its bytes. `package.json` lists no hash of itself. `themeKit` is the version of the tool that wrote the package; `formatVersion` is `theme.json`'s (1 when it has none).
+
+**Reproducible bytes.** The same files always give the same package, byte for byte, so its SHA-256 identifies a release. Another implementation reproduces them by writing:
+
+- Entries in ordinal order of their paths (`package.json` among them), with forward slashes, relative to the theme root.
+- Each entry as a local file header with version needed `20`, flags `0x0800` (UTF-8 names), method `0` (stored, not compressed), time `0` and date `0x0021` (1980-01-01 00:00), the CRC-32 and both sizes, no extra field, then the bytes. No data descriptors.
+- A central directory in the same order: version made by `20` (MS-DOS), the same fields, no extra field or comment, disk `0`, internal and external attributes `0`, then the end of central directory record with no comment. No Zip64.
+- `package.json` as UTF-8 without a byte order mark: the properties in the order shown, two-space indents, `\n` line ends, `"key": value` with one space after the colon, a final `\n`, `files` sorted like the entries. Strings escape only `"`, `\` and control characters, so base64's `+` and `/` appear as they are.
+
+**Reading.** Entries may be stored or deflated. A package is checked before anything in it is used, and one that breaks any rule is refused whole: see [Package](#package) problems. The limits are 10,000 entries (`package.json` included) and 50,000,000 bytes uncompressed in all, checked before anything is decompressed; `package` refuses to write a theme over them. Folder entries (a name ending in `/` with no data) are skipped.
+
 ### `theme.json`
 
 ```json
@@ -396,7 +430,7 @@ opervia-theme package <theme> [--out <folder>]
 | `validate` | Reads the theme, checks its JSON and compiles its templates, then prints every problem found by any of the three steps to standard output. A one-line summary goes to standard error. |
 | `render` | Validates the theme the same way, then renders one layout with the given site values and data. The HTML goes to standard output, or to `--out`. Problems go to standard error. |
 | `dev` | Serves the theme for a browser at `http://localhost:5555/` until stopped with Ctrl+C (see [Dev server](#dev-server)). |
-| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Theme package](#theme-package), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`; more than 9,999 files or 50,000,000 bytes in all is `package.too_large`. |
+| `package` | Validates the theme the same way, then writes it as one file, `<name>-<version>.optheme`, in `--out` (default: the current folder, created if missing). It holds only the files listed under [Package file](#package-file-optheme), never `site.json`, data files, `dev/` or a README. Problems go to standard error; with any error nothing is written (exit `1`), with only warnings the package is written. Standard output gets three lines: the package's path, `size: <bytes> bytes` and `sha256: <hex>`. The same theme always gives the same bytes. A symbolic link or junction anywhere in those files is `package.unsafe_path`; more than 9,999 files or 50,000,000 bytes in all is `package.too_large`. |
 
 `validate`, `render` and `dev` also take a `.optheme` package wherever they take a theme folder. The package is checked as a package first (see [Package](#package) problems); a package that breaks any of those rules is refused whole and nothing in it is read. Then its theme is checked and rendered exactly as packaged. With a package, `dev` reads no `site.json` or `data.json` unless `--site` or `--data` names one, and serves `/assets/…` from the package.
 
@@ -592,7 +626,7 @@ Raised by `opervia-theme package` when it writes a package, and by `validate`, `
 | `theme/` | yes | A theme package. It must have no errors; warnings are allowed if `request.json` lists them. |
 | `site.json` | no | Site values. Missing: none, so theme defaults apply. |
 | `data.json` | no | Data. Missing: `{}`. |
-| `request.json` | yes | What to render: `{ "layout": "vehicle", "key": "2023-example-sedan", "url": "https://www.example.com", "problems": ["site.json: site.invalid_link"] }`. `layout` is required; `key` is for `record` layouts; `url` is the host-supplied `site.url` (default: none); `problems` lists every expected problem, theme warnings included, as `"path: code"` in any order (default: none). No other properties. |
+| `request.json` | yes | What to render: `{ "layout": "vehicle", "key": "2023-example-sedan", "url": "https://www.example.com", "problems": ["site.json: site.invalid_link"] }`. `layout` is required; `key` is for `record` layouts; `url` is the host-supplied `site.url` (default: none); `problems` lists every expected problem, theme warnings included, as `"path: code"` in any order (default: none). `package`, `{ "themeKit": "1.0.0", "sha256": "<lowercase hex>" }`, makes the case a package case: `theme/` is packaged with that `themeKit` value, the package's SHA-256 must be the one given, and the theme is checked and rendered from the package. No other properties. |
 | `expected.html` | yes | The HTML the render must produce. |
 
 A case passes when the theme compiles, the render succeeds, the problems are exactly those listed, and the HTML equals `expected.html` after normalising both: every run of whitespace becomes one space, whitespace between a `>` and the next `<` is removed, and the ends are trimmed. Everything else must match exactly, including encoding, comments and attribute order.
@@ -608,6 +642,7 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `fonts` | [Fonts](#fonts): `@font-face` rules for the chosen option only (default and site choices, weights and styles), fallbacks, a string option, a font token without options, and an unchosen option adding nothing. |
 | `richtext` | [Rich text](#rich-text): a `richtext` field from the site, from the schema default and inside list items, the `markdown` filter on record data, hostile Markdown (HTML, `javascript:` links, entity tricks), text outside the subset, and a filter on rich text giving encoded text. |
 | `untrusted-data` | Hostile data and site values stay inert: HTML is encoded once (also through `raw` and `{% capture %}`), `safe_url` drops a `data:` URL, an unsafe `link` and an invalid token fall back to the theme's values. |
+| `package` | The [package file](#package-file-optheme): a theme with every kind of file plus a README, `site.json`, `data.json`, `dev/` and a stray file in `layouts/`, packaged to a known SHA-256 (only the format's files, reproducible bytes) and rendered from the package. |
 | `captured-text` | Filters on `{% capture %}` output: `truncate`, `truncatewords`, `strip_html`, `upcase` and `append` work on the visible text of hostile, accented and entity-bearing values, never cut an entity, and encode their result once. |
 
 The suite runs with `dotnet test`. To add a case, add a folder; it is picked up automatically.

@@ -1,0 +1,7 @@
+{
+  "name": "hero",
+  "variants": ["plain"],
+  "fields": {
+    "headline": { "type": "text", "default": "Packaged as it was checked" }
+  }
+}
