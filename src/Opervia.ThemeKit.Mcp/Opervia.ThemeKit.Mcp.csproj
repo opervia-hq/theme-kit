@@ -4,6 +4,9 @@
     <OutputType>Exe</OutputType>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>opervia-theme-mcp</ToolCommandName>
+    <Version>1.0.0</Version>
+    <Description>opervia-theme-mcp: a local MCP server (stdio) that lets an AI assistant validate, render and scaffold one Opervia theme folder.</Description>
+    <PackageTags>opervia;theme;liquid;mcp;model-context-protocol;ai;dotnet-tool</PackageTags>
   </PropertyGroup>
 
   <ItemGroup>
