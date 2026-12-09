@@ -1,0 +1,90 @@
+name: Release
+
+# A v* tag builds, tests and packs the four packages, then creates a draft GitHub release with the packages attached and
+# the notes from CHANGELOG.md. Pushing to nuget.org is a second job in the `nuget` environment, which waits until a
+# maintainer approves it: nuget.org has no staging area, and a pushed version can be unlisted but never deleted.
+# Approving is the promotion. See RELEASING.md.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # the draft release
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check the tag against the versions, and read the notes
+        shell: pwsh
+        run: ./build/release-notes.ps1 -Tag "$env:GITHUB_REF_NAME" -Out "$env:RUNNER_TEMP/notes.md"
+
+      - name: Build
+        run: dotnet build -c Release -warnaserror
+
+      - name: Test
+        run: dotnet test -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack -c Release -o artifacts/packages
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: packages
+          path: artifacts/packages/
+          if-no-files-found: error
+
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ contains(github.ref_name, '-') && '--prerelease' || '' }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" artifacts/packages/*
+          --draft --verify-tag $PRERELEASE
+          --title "Theme Kit $GITHUB_REF_NAME"
+          --notes-file "$RUNNER_TEMP/notes.md"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: nuget   # required reviewers: the job waits here until approved
+    permissions:
+      contents: write   # publish the draft release
+
+    steps:
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: packages
+          path: packages
+
+      # Each .snupkg is pushed with its .nupkg. --skip-duplicate: a library whose version didn't change is left as it is.
+      - name: Push to nuget.org
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: >-
+          dotnet nuget push "packages/*.nupkg"
+          --api-key "$NUGET_API_KEY"
+          --source https://api.nuget.org/v3/index.json
+          --skip-duplicate
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
