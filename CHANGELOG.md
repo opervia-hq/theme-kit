@@ -1,0 +1,86 @@
+# Changelog
+
+All notable changes to the Opervia Theme Kit. The tools (`opervia-theme`, `opervia-theme-mcp`) follow
+[semantic versioning](https://semver.org); the libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering`
+are 0.x. The theme format is versioned separately and is at version 1. See [RELEASING.md](RELEASING.md).
+
+## [Unreleased]
+
+## [1.0.0]
+
+The first public release: theme format version 1, frozen from this release, with `opervia-theme` 1.0.0,
+`opervia-theme-mcp` 1.0.0, and `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 0.1.0. Requires .NET 10.
+
+### Format (version 1)
+
+- **Theme package:** `theme.json`, `layouts/`, `components/<name>/` (a template and a schema), `snippets/`, `data/` and `assets/`. All JSON is strict: no comments, no trailing commas, no duplicate keys. Unknown properties are warnings.
+- **`theme.json`:**
+  - Tokens of type `color`, `length`, `font` and `choice`, written as CSS custom properties (`color.primary` → `--color-primary`).
+  - Font options can be self-hosted, with `@font-face` rules for the chosen font.
+  - Brand slots the site fills in (a logo, a name, a tagline), theme-wide section `defaults`, and `guardrails` (accepted, not checked yet).
+- **Component schemas:**
+  - Variants: the first is the default.
+  - Fields of type `text`, `richtext`, `number`, `boolean`, `choice`, `link`, `image`, `color`, and `list` (with `item` and `maxItems`).
+- **Layouts:**
+  - JSON front matter declares the data a layout reads: `list` mode (`records`, capped at `pageSize`) or `record` mode (`record`, found by `data.key`).
+  - Record keys match by their text form, with numbers in plain form.
+- **Tags:**
+  - `{% section %}`, with optional placement ids and data arguments.
+  - `{% theme_styles %}`.
+  - `{% render %}` for snippets only. `{% include %}` is not supported, and rendering a component as a snippet is an error.
+- **Filters:** `money`, `number`, `asset_url`, `safe_url`, `absolute_url` (with a host-supplied `site.url`) and `markdown`. Unknown filter names are warnings.
+- **Rich text:** `richtext` fields and the `markdown` filter render a small Markdown subset.
+- **Site values:** `site.json` sets tokens, brand and per-section variants and fields. Each value is resolved in order: site, then theme defaults, then the schema's default.
+- **Data schemas:** `data/<list>.schema.json`.
+  - Fields of type `text`, `markdown`, `number`, `boolean`, `choice`, `link`, `image`, `color`, `date`, `object` and `list`, with `required` and an optional `key`.
+  - Sample data that doesn't fit, and a template that reads an undeclared field, are warnings.
+- **Package file:** `.optheme`, a deterministic zip with a `package.json` manifest that lists every file's SHA-256.
+- **Problems:** every problem has a path, a stable dotted code and a severity. Errors fail validation; warnings never do.
+- **Conformance suite** in `spec/conformance/`: themes with the exact HTML any renderer for the format must produce, including the package and data-schema cases.
+
+### CLI (`opervia-theme`)
+
+- `init`: writes a starter theme with sample `site.json` and `data.json`, and never writes into a folder that isn't empty.
+- `validate`: loads, validates and compiles the theme and reports every problem, plus sample-data warnings (`--data`).
+- `render`: renders one layout to standard output or `--out`, with `--site`, `--data`, `--key` and `--url`.
+- `dev`: serves a preview at `http://localhost:5555/`, re-reads the theme on every request, and shows problems on an error page.
+- `package`: writes `<name>-<version>.optheme`. It refuses a theme with errors, a list without a data schema, or a template reading an undeclared field.
+- `validate`, `render` and `dev` accept a `.optheme` package in place of a theme folder.
+- Problems print one per line as `path: code: message`. Exit codes: `0` no errors, `1` errors, `2` usage error.
+
+### MCP server (`opervia-theme-mcp`)
+
+- A local MCP server over stdio for one theme folder or package, protocol revision 2025-11-25, built on the official MCP C# SDK.
+- Tools:
+  - `validate_theme` and `render_layout`;
+  - `explain_problem` and `describe_format`, which serve the specification;
+  - `scaffold_component`, which writes a component and its schema;
+  - `scaffold_schema`, which infers a data schema from a sample file.
+- `scaffold_component` and `scaffold_schema` never overwrite, and are refused for a package.
+
+### Security
+
+- All output is HTML-encoded: `<`, `>`, `&`, `"` and `'` are escaped.
+  - Control characters other than tab, line feed and carriage return, U+FFFE, U+FFFF and lone surrogates are replaced with U+FFFD.
+  - `raw` doesn't turn encoding off.
+  - Rich text writes only the Markdown subset's HTML.
+- An output in an unquoted attribute value is an error (`template.unquoted_attribute`).
+- URLs:
+  - `link` values and the `safe_url` filter allow only relative URLs and `http`, `https`, `mailto` and `tel`.
+  - An output that starts an `href` or `src` without a safe filter is a warning (`template.unsafe_url`).
+  - Data written into CSS is a warning (`template.data_in_style`).
+  - Token values are checked against their type before `{% theme_styles %}` writes them.
+- Every render is limited:
+  - 200 KB per template, 20 levels of nesting, 100,000 steps;
+  - 5,000,000 characters of output, 10,000 items in a list, 2 seconds.
+  - A render that hits a limit fails with a problem and never hangs.
+- Templates can read only the theme's own snippets and components, and render with a plain JSON model.
+- The dev server:
+  - answers loopback connections only;
+  - refuses every path outside `assets/`, in any encoding, and refuses links;
+  - answers only `GET` and `HEAD`.
+- The MCP server reads and writes only inside its theme folder: absolute paths, `..`, and symbolic links or junctions are refused. It uses no network and runs no commands.
+- A package is checked before anything in it is read: entry paths, size limits (so a zip bomb is refused without being expanded) and every file's hash. `package` never follows a symbolic link or junction.
+
+[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/opervia-hq/theme-kit/releases/tag/v1.0.0

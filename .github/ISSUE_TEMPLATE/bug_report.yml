@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in the CLI, the MCP server, the renderer or the specification doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem? Don't report it here: see [SECURITY.md](https://github.com/opervia-hq/theme-kit/blob/main/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `dotnet tool list --global`, or the package versions you use.
+      placeholder: opervia.themekit.cli 1.0.0
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI (opervia-theme)
+        - MCP server (opervia-theme-mcp)
+        - Renderer or validation
+        - Library API (Format or Rendering)
+        - Specification or docs
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The commands you ran, and the smallest theme, site.json or data.json that shows the problem (or a link to one). Use generic names, not real customers' content.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Include the exact output, problem lines or error.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If the specification says what should happen, link the section.
+    validations:
+      required: true
