@@ -51,7 +51,7 @@ public sealed class ThemeRenderer
     /// <summary>
     /// Compiles every layout, component and snippet, then checks what they use. Errors: <c>template.parse_error</c>,
     /// <c>template.too_large</c>, <c>layout.unknown_section</c>, <c>layout.invalid_section_id</c>,
-    /// <c>layout.reserved_section_argument</c>, <c>template.component_render</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
+    /// <c>layout.reserved_section_argument</c>, <c>template.component_render</c>, <c>template.unquoted_attribute</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
     /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c>,
     /// <c>template.data_in_style</c>, <c>template.undeclared_field</c>, <c>template.unknown_filter</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
@@ -91,7 +91,12 @@ public sealed class ThemeRenderer
 
             foreach (var output in analysis.PlacedOutputs)
             {
-                if (output.Placement == OutputPlacement.UrlAttributeStart && !IsUrlSafe(output))
+                if (output.Placement == OutputPlacement.UnquotedAttribute)
+                {
+                    var written = $"{{{{ {output.Variable ?? "…"} }}}}";
+                    problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateUnquotedAttribute, $"{written} is written into the unquoted value of the {output.Attribute} attribute, where a space in the data starts a new attribute (e.g. onmouseover=…). Quote the value: {output.Attribute}=\"{written}\"."));
+                }
+                else if (output.Placement == OutputPlacement.UrlAttributeStart && !IsUrlSafe(output))
                 {
                     problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateUnsafeUrl, $"{output.Attribute}=\"{{{{ {output.Variable ?? "…"} }}}}\" lets data choose the URL's scheme, e.g. javascript:. End the output with | safe_url.", ProblemSeverity.Warning));
                 }

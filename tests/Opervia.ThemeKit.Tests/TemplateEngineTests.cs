@@ -132,13 +132,21 @@ public class TemplateEngineTests
     [TestCase("<a href=\"{{ u }}\">", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(href)")]
     [TestCase("<img src=\"{{ u }}\">", "src", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(src)")]
     [TestCase("<a HREF='{{ u }}'>", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(uppercase, single quotes)")]
-    [TestCase("<a href={{ u }}>", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(unquoted)")]
     [TestCase("<a class=\"x\"\n   href = \"{{ u }}\">", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(spaces and newline)")]
     [TestCase("<a href=\"{% if a %}{{ u }}{% endif %}\">", "href", TestName = "Analyze_finds_outputs_at_the_start_of_a_url(inside a tag block)")]
     public void Analyze_finds_outputs_at_the_start_of_a_url(string template, string attribute)
     {
         var placed = Placed(template).Single();
         Assert.That((placed.Placement, placed.Attribute, placed.Variable), Is.EqualTo((OutputPlacement.UrlAttributeStart, attribute, "u")));
+    }
+
+    [TestCase("<a href={{ u }}>", "href", TestName = "Analyze_finds_outputs_in_unquoted_values(href)")]
+    [TestCase("<p class=x{{ u }}>", "class", TestName = "Analyze_finds_outputs_in_unquoted_values(after part of the value)")]
+    [TestCase("<p title=\"a\" data-x = {{ u }}>", "data-x", TestName = "Analyze_finds_outputs_in_unquoted_values(after a quoted attribute)")]
+    public void Analyze_finds_outputs_in_unquoted_values(string template, string attribute)
+    {
+        var placed = Placed(template).Single();
+        Assert.That((placed.Placement, placed.Attribute, placed.Variable), Is.EqualTo((OutputPlacement.UnquotedAttribute, attribute, "u")));
     }
 
     [TestCase("<a href=\"/vehicle/{{ u }}\">", TestName = "Analyze_ignores_outputs_that_cannot_choose_the_scheme(after a path)")]
