@@ -1,0 +1,14 @@
+---
+{ "data": { "source": "listings", "mode": "list" } }
+---
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Listings</title></head>
+<body>
+  <p>{{ records.size }} listings, first {{ records.first.title }}</p>
+  <ul>
+    {% for record in records %}{% render "card", car: record %}
+    {% endfor %}
+  </ul>
+</body>
+</html>

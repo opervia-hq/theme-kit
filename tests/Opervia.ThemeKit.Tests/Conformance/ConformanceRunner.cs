@@ -107,6 +107,9 @@ internal static partial class ConformanceRunner
             }
 
             data = loaded.Data;
+
+            // As `render` does: sample data is checked against the theme's data schemas (warnings only).
+            problems.AddRange(DataChecker.Check(check.Theme!, data, DataFile));
         }
 
         RenderResult result;

@@ -1,1 +1,6 @@
-{ "layout": "home" }
+{
+  "layout": "home",
+  "problems": [
+    "data.json#places[1].link: data.invalid_field_type"
+  ]
+}

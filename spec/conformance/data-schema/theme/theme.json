@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "name": "conformance-data-schema",
+  "version": "1.0.0",
+  "tokens": {
+    "color.primary": { "type": "color", "default": "#1D4ED8" }
+  }
+}

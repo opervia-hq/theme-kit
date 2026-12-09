@@ -1,0 +1,18 @@
+{
+  "name": "listings",
+  "key": "slug",
+  "fields": {
+    "slug":     { "type": "text", "required": true },
+    "title":    { "type": "text", "required": true, "maxLength": 24 },
+    "status":   { "type": "choice", "options": ["for-sale", "sold"] },
+    "price":    { "type": "number" },
+    "featured": { "type": "boolean" },
+    "listed":   { "type": "date" },
+    "link":     { "type": "link" },
+    "accent":   { "type": "color" },
+    "notes":    { "type": "markdown" },
+    "address":  { "type": "object", "fields": { "city": { "type": "text", "required": true } } },
+    "photos":   { "type": "list", "item": { "type": "image" } },
+    "rooms":    { "type": "list", "item": { "type": "object", "fields": { "name": { "type": "text" }, "size": { "type": "number" } } } }
+  }
+}
