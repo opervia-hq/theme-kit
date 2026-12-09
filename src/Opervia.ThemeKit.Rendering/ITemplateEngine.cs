@@ -108,7 +108,7 @@ public enum OutputPlacement
 /// For a plain variable with no filters of its own (<c>{{ link }}</c>) that only <c>{% assign %}</c> sets in this
 /// template, and that is assigned before this output on every path to it: the last filter of each assign to it,
 /// distinct, <c>""</c> for an assign without filters. Null otherwise, including when the variable is also set by
-/// <c>capture</c>, a loop or a counter, or when the template uses <c>{% include %}</c>, which shares variables.
+/// <c>capture</c>, a loop or a counter.
 /// </param>
 public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line, IReadOnlyList<string>? AssignFilters = null);
 

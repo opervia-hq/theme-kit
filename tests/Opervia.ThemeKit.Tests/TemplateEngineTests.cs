@@ -71,6 +71,23 @@ public class TemplateEngineTests
         Assert.That(analysis.Variables, Is.EqualTo(new[] { "fields.price", "record.model" }));
     }
 
+    [TestCase("{% include 'card' %}", 1, 11, TestName = "Include_is_a_parse_error_pointing_to_render(plain)")]
+    [TestCase("<p>\n  {%- include \"card\", record: record -%}", 2, 14, TestName = "Include_is_a_parse_error_pointing_to_render(arguments, trimmed)")]
+    [TestCase("{% if x %}{% include 'card' with x %}{% endif %}", 1, 21, TestName = "Include_is_a_parse_error_pointing_to_render(inside a block)")]
+    public void Include_is_a_parse_error_pointing_to_render(string text, int line, int column)
+    {
+        var problem = Engine.Compile(new TemplateSource("layouts/t.liquid", text)).Problems.Single();
+
+        Assert.That((problem.Path, problem.Code), Is.EqualTo(($"layouts/t.liquid:{line}", ProblemCodes.TemplateParseError)));
+        Assert.That(problem.Message, Does.StartWith("{% include %} isn't supported: use {% render \"name\" %}").And.EndWith($"(column {column})"));
+    }
+
+    [Test]
+    public void The_word_include_is_still_fine_elsewhere()
+    {
+        var result = Engine.Compile(new TemplateSource("layouts/t.liquid", "{% assign include = 'x' %}{{ include }} {% comment %}{% include 'a' %}{% endcomment %}{% raw %}{% include 'b' %}{% endraw %}"));
+        Assert.That(result.Problems, Is.Empty);
+    }
     [TestCase("{% section 'hero' junk %}", TestName = "Section_tag_syntax_errors(word after the name)")]
     [TestCase("{% section 'hero', %}", TestName = "Section_tag_syntax_errors(trailing comma)")]
     [TestCase("{% section 'hero', id %}", TestName = "Section_tag_syntax_errors(argument without a value)")]
@@ -183,7 +200,6 @@ public class TemplateEngineTests
     [TestCase("{% assign u = x | safe_url %}{% increment u %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(also a counter, increment)")]
     [TestCase("{% assign u = x | safe_url %}{% decrement u %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(also a counter, decrement)")]
     [TestCase("{% ifchanged %}{% assign u = x | safe_url %}{% endifchanged %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(assigned inside another block)")]
-    [TestCase("{% assign u = x | safe_url %}{% include 'p' %}<a href=\"{{ u }}\">", TestName = "Analyze_gives_no_assign_filters(include shares variables)")]
     [TestCase("{% assign u = x | safe_url %}<a href=\"{{ u.path }}\">", TestName = "Analyze_gives_no_assign_filters(a property of the variable)")]
     [TestCase("{% assign u = x | safe_url %}<a href=\"{{ u | strip }}\">", TestName = "Analyze_gives_no_assign_filters(the output has its own filters)")]
     public void Analyze_gives_no_assign_filters(string template)
