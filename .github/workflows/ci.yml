@@ -6,9 +6,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# A newer push to a pull request cancels its older run; runs on main always finish.
+# A newer push to a pull request cancels its older run. Every other run (each push to main, each manual run) has its
+# own group, so none is cancelled or replaced by a later one.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
