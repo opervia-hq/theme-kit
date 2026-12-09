@@ -253,7 +253,7 @@ A field has a `type` and, optionally, `required` (`true` or `false`, default `fa
 
 **Nesting:** at most two levels of `object` and `list` below the record. A record field may be an `object` or a `list`; the fields of that object, or of its list item, may be one more `object` or `list` whose fields are simple types. A list of objects counts as one level. Anything deeper is `data.nesting_too_deep`.
 
-`data/` holds only schema files; sample data (`data.json`, `dev/`) stays outside it. Any other problem in a schema file is `data.invalid_schema`.
+`data/` holds only schema files; sample data (`data.json`, `dev/`) stays outside it. Any other problem in a schema file is `data.invalid_schema`. The MCP tool [`scaffold_schema`](#mcp-server) writes a first schema from sample data.
 
 #### Sample data
 
@@ -563,7 +563,7 @@ It answers this machine only: a connection that doesn't come from a loopback add
 
 `opervia-theme-mcp <theme>` is a local [Model Context Protocol](https://modelcontextprotocol.io) server for one theme folder, so an AI assistant can check and preview the theme it is editing. It speaks MCP over standard input and output and nothing else: no network, no commands. Like `dev`, it reads the theme again for every call. Started without a folder, or with one that doesn't exist, it prints its usage to standard error and exits `2`.
 
-Started with a `.optheme` package instead, it checks and renders the package exactly as packaged, and the theme is read-only: `scaffold_component` is refused. `site` and `data` are read only when a call names them, relative to the folder that holds the package.
+Started with a `.optheme` package instead, it checks and renders the package exactly as packaged, and the theme is read-only: `scaffold_component` and `scaffold_schema` are refused. `site` and `data` are read only when a call names them, relative to the folder that holds the package.
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -572,10 +572,11 @@ Started with a `.optheme` package instead, it checks and renders the package exa
 | `explain_problem` | `code` | This page's entry for the code: its category, severity, when it is raised and what its path points at. |
 | `describe_format` | none | This page. |
 | `scaffold_component` | `name`; optional `variants` | Creates `components/<name>/<name>.liquid` and `<name>.schema.json`, with a `headline` and a `link` field, valid with no warnings. Never overwrites. |
+| `scaffold_schema` | `list`, `sample` | Creates `data/<list>.schema.json` from the records of `list` in the sample data file `sample`, and returns its path and `notes` on what couldn't be inferred. A string is `text`, or `date` when every value is ISO 8601; a number is `number`, a boolean `boolean`; an object with `url` is `image`, any other object `object`; an array is `list` with an inferred `item`; mixed values, and a list or object nested past the [two-level limit](#data-schemas), are `text`. Nothing is `required` and there is no `key`. The list name may use letters, digits, `_` and `-`. Never overwrites. |
 
 Every problem has `path`, `code`, `severity` (`error` or `warning`), `message` and `text`, the one-line form the CLI prints.
 
-**Paths:** the server only reads and writes inside its theme folder. `site` and `data` are paths relative to it, e.g. `samples/site.json`. A backslash is a separator on every OS (`samples\site.json` is the same file), and a drive prefix (`C:`) makes a path absolute on every OS, so a path is accepted or refused the same way everywhere. Absolute paths, paths that lead outside the folder (`../site.json`), and paths through a symbolic link or junction are refused, before anything is read. A component name is a plain name (lowercase letters and digits in parts joined by hyphens, e.g. `promo-banner`), never a path. A refused path, an unknown layout or code, or an existing component is a tool error with a message that says why.
+**Paths:** the server only reads and writes inside its theme folder. `site` and `data` are paths relative to it, e.g. `samples/site.json`. A backslash is a separator on every OS (`samples\site.json` is the same file), and a drive prefix (`C:`) makes a path absolute on every OS, so a path is accepted or refused the same way everywhere. Absolute paths, paths that lead outside the folder (`../site.json`), and paths through a symbolic link or junction are refused, before anything is read. A component name is a plain name (lowercase letters and digits in parts joined by hyphens, e.g. `promo-banner`), never a path. A refused path, an unknown layout or code, an existing component or data schema, or a list the sample doesn't have is a tool error with a message that says why.
 
 ## Problems
 
