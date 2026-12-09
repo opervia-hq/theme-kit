@@ -4,7 +4,8 @@
 #
 #   pwsh build/stage-packages.ps1 -Packages <folder> [-Group Opervia.ThemeKit] [-DryRun]
 #
-# Needs the .NET 11 SDK (`dotnet package stage push`) and a staging API key in NUGET_API_KEY. Each .snupkg next to its
+# Needs the .NET 11 SDK (`dotnet package stage push`) and a key that may stage, in the environment variable the command
+# reads, NUGET_API_KEY (in release.yml, the short-lived key from NuGet/login). Each .snupkg next to its
 # .nupkg is staged with it. A version already on nuget.org is skipped (stage push has no --skip-duplicate), so a library
 # whose version didn't change in a release is left as it is. -DryRun lists what would be staged and stages nothing.
 

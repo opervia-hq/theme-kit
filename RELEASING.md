@@ -2,9 +2,10 @@
 
 Releases are made by a maintainer from a tag. The [release workflow](.github/workflows/release.yml) builds, tests and
 packs the four packages and creates a **draft** GitHub release. After a maintainer approves its `publish` job, it
-**stages** the packages on nuget.org, using [staged publishing](https://devblogs.microsoft.com/dotnet/nuget-staged-publishing/).
-Nothing becomes public from CI. A maintainer promotes the staged group on nuget.org, with two-factor authentication.
-A promoted version can be unlisted but never deleted, so promotion is the point of no return.
+**stages** the packages on nuget.org, using [staged publishing](https://devblogs.microsoft.com/dotnet/nuget-staged-publishing/)
+and [trusted publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing): the job gets a short-lived key
+from nuget.org for this one run, so no API key is stored anywhere. Nothing becomes public from CI. A maintainer
+promotes the staged group on nuget.org, with two-factor authentication. A promoted version can be unlisted but never deleted, so promotion is the point of no return.
 
 ## Versions
 
@@ -23,14 +24,19 @@ already on nuget.org.
 
 1. A nuget.org account (or organization) that owns the `Opervia.` package ID prefix, with two-factor authentication
    on for every maintainer who may promote.
-2. A **staging-only** API key on nuget.org, with the glob `Opervia.ThemeKit.*`. It can stage packages but can't
-   publish them, so a leaked key can't put anything on nuget.org.
+2. A **trusted publishing policy** on nuget.org:
+   - owner `Panchauly`;
+   - repository `opervia-hq/theme-kit`, workflow `release.yml`, environment `nuget`;
+   - scope **Stage packages** only, for packages `Opervia.ThemeKit.*`.
+
+   With that scope, the key the workflow receives can stage packages but can't publish them. A policy has to be used within
+   7 days of its activation, so it's activated on release day (step 2 below). The `user` given to `NuGet/login` in
+   `release.yml` is the policy's owner.
 3. In the repository settings, an environment named `nuget`:
    - required reviewers: the maintainers who may release;
-   - deployment branches and tags: only tags matching `v*`;
-   - an environment secret `NUGET_API_KEY` holding the staging-only key.
+   - deployment branches and tags: only tags matching `v*`.
 
-   On a free GitHub plan, required reviewers work only in public repositories.
+   On a free GitHub plan, required reviewers work only in public repositories. There is no secret to store.
 
 The `publish` job installs the .NET 11 SDK, which has `dotnet package stage push` (11.0.100 and later). Everything
 else builds on .NET 10.
@@ -42,7 +48,10 @@ else builds on .NET 10.
    - Set `<Version>` to `X.Y.Z` in `src/Opervia.ThemeKit.Cli` and `src/Opervia.ThemeKit.Mcp`, and bump the libraries if they changed.
    - Merge it once CI passes.
 
-2. **Tag the merge commit on `main`** and push the tag:
+2. **Activate the trusted publishing policy.** On nuget.org, open the policy for `opervia-hq/theme-kit` and choose
+   **Activate for 7 days**. The `publish` job must run within those 7 days; if they pass, activate it again.
+
+3. **Tag the merge commit on `main`** and push the tag:
 
    ```text
    git switch main
@@ -54,13 +63,13 @@ else builds on .NET 10.
    The workflow fails before building if the tag isn't `v` plus the CLI's and MCP server's `<Version>`, or if
    `CHANGELOG.md` has no `## [X.Y.Z]` section. Fix it, delete the tag (`git push origin :vX.Y.Z`, `git tag -d vX.Y.Z`) and tag again.
 
-3. **Stage.** In the workflow run, review the `publish` job's deployment to `nuget` and approve it.
+4. **Stage.** In the workflow run, review the `publish` job's deployment to `nuget` and approve it.
    `build/stage-packages.ps1` stages each `.nupkg`, and its `.snupkg`, on nuget.org in the group `Opervia.ThemeKit`.
    A version already on nuget.org is skipped, which is the usual case for a library whose version didn't change.
    Nothing is public yet. To stop the release instead, reject the deployment, delete the draft release and the tag, and
    start again from step 1.
 
-4. **Install the staged packages on a clean machine.** nuget.org doesn't serve staged packages for restore, not even
+5. **Install the staged packages on a clean machine.** nuget.org doesn't serve staged packages for restore, not even
    to their owner. So install the same files from the draft release: the workflow staged exactly these, from the same
    build artifact. On a machine with only the .NET 10 SDK:
 
@@ -78,17 +87,17 @@ else builds on .NET 10.
    If something is wrong, don't promote. Staged packages that are never promoted expire. Fix it and release a new
    version.
 
-5. **Promote.** On nuget.org, signed in with two-factor authentication, open the staging group `Opervia.ThemeKit` and
+6. **Promote.** On nuget.org, signed in with two-factor authentication, open the staging group `Opervia.ThemeKit` and
    choose **Promote group**. Every package in the group must have passed nuget.org's validation first. Promotion is
    not atomic: each package becomes installable on its own, so the four may appear a few minutes apart.
 
-6. **Publish the GitHub release.** Once the packages are on nuget.org, publish the draft:
+7. **Publish the GitHub release.** Once the packages are on nuget.org, publish the draft:
 
    ```text
    gh release edit vX.Y.Z --repo opervia-hq/theme-kit --draft=false
    ```
 
-7. **Confirm.** On a clean machine:
+8. **Confirm.** On a clean machine:
 
    ```text
    dotnet tool install --global Opervia.ThemeKit.Cli

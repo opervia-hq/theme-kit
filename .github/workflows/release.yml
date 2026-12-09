@@ -2,8 +2,9 @@ name: Release
 
 # A v* tag builds, tests and packs the four packages, then creates a draft GitHub release with the packages attached and
 # the notes from CHANGELOG.md. The `publish` job, in the `nuget` environment, waits for a maintainer's approval, then
-# stages the packages on nuget.org in the group Opervia.ThemeKit with a staging-only API key. Nothing becomes public
-# from CI: a maintainer promotes the group on nuget.org (with 2FA), then publishes the draft release. See RELEASING.md.
+# stages the packages on nuget.org in the group Opervia.ThemeKit, with a short-lived key from NuGet trusted publishing
+# (a policy that may only stage), so no key is stored anywhere. Nothing becomes public from CI: a maintainer promotes
+# the group on nuget.org (with 2FA), then publishes the draft release. See RELEASING.md.
 on:
   push:
     tags: ['v*']
@@ -63,6 +64,7 @@ jobs:
     environment: nuget   # required reviewers: the job waits here until approved
     permissions:
       contents: read
+      id-token: write   # the GitHub OIDC token NuGet/login exchanges for a short-lived key
 
     steps:
       - uses: actions/checkout@v5
@@ -78,11 +80,19 @@ jobs:
           name: packages
           path: packages
 
+      # Trusted publishing: nuget.org's policy for this repository, release.yml and the `nuget` environment, limited to
+      # staging Opervia.ThemeKit.*, turns this job's OIDC token into a short-lived key.
+      - name: Log in to nuget.org
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: Panchauly
+
       # Each .snupkg is staged with its .nupkg. A version already on nuget.org is skipped, so a library whose version
-      # didn't change is left as it is. NUGET_API_KEY is a staging-only key: it can't publish directly.
+      # didn't change is left as it is. `dotnet package stage push` reads the key from this environment variable.
       - name: Stage on nuget.org
         shell: pwsh
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
           DOTNET_NOLOGO: 'true'
         run: ./build/stage-packages.ps1 -Packages packages -Group Opervia.ThemeKit
