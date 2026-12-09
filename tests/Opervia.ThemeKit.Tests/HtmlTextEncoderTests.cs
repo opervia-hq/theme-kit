@@ -57,10 +57,57 @@ public class HtmlTextEncoderTests
         Assert.That(Encode(text), Is.EqualTo(expected));
     }
 
-    [Test]
-    public void Only_the_five_are_reported_as_encoded()
+    // Built in code, like the surrogates: a NUL doesn't survive an attribute argument either.
+    [TestCase(0x00, TestName = "A_control_character_becomes_the_replacement_character(NUL)")]
+    [TestCase(0x01, TestName = "A_control_character_becomes_the_replacement_character(U+0001)")]
+    [TestCase(0x1B, TestName = "A_control_character_becomes_the_replacement_character(ESC)")]
+    [TestCase(0x1F, TestName = "A_control_character_becomes_the_replacement_character(U+001F)")]
+    [TestCase(0xFFFE, TestName = "A_control_character_becomes_the_replacement_character(U+FFFE)")]
+    [TestCase(0xFFFF, TestName = "A_control_character_becomes_the_replacement_character(U+FFFF)")]
+    public void A_control_character_becomes_the_replacement_character(int character)
     {
+        var c = (char)character;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Encode("a" + c + "b"), Is.EqualTo("a�b"), "inside");
+            Assert.That(Encode(c.ToString()), Is.EqualTo("�"), "alone");
+            Assert.That(Encode("<" + c + c + "é"), Is.EqualTo("&lt;��é"), "after an escape, twice");
+        });
+    }
+
+    [Test]
+    public void Tab_line_feed_and_carriage_return_are_kept()
+    {
+        Assert.That(Encode("a\tb\nc\r\nd"), Is.EqualTo("a\tb\nc\r\nd"));
+    }
+
+    [Test]
+    public void The_five_and_the_replaced_characters_are_reported_as_encoded()
+    {
+        var replaced = Enumerable.Range(0, 0x20).Where(c => c is not ('\t' or '\n' or '\r')).Concat([0xFFFE, 0xFFFF]);
+
         var encoded = Enumerable.Range(0, 0x10000).Where(c => !char.IsSurrogate((char)c) && HtmlTextEncoder.Instance.WillEncode(c));
-        Assert.That(encoded, Is.EquivalentTo(new[] { '"', '&', '\'', '<', '>' }.Select(c => (int)c)));
+
+        Assert.That(encoded, Is.EquivalentTo(new[] { '"', '&', '\'', '<', '>' }.Select(c => (int)c).Concat(replaced)));
+    }
+
+    [Test]
+    public async Task Control_characters_in_data_never_reach_the_page()
+    {
+        const string hostile = "a\u0000b\u0001c\u001Bd￾e￿\tf";
+        const string written = "a�b�c�d�e�\tf";
+        using var harness = new RenderHarness().WithLayout("""
+            ---
+            { "data": { "source": "inventory", "mode": "list" } }
+            ---
+            {% assign r = records.first %}{% capture c %}[{{ r.model }}]{% endcapture %}<p title="{{ r.model }}">{{ r.model }}</p>{{ r.model | markdown }}{{ c }}{{ r.model | raw }}{% render "card", record: r %}
+            """);
+        var data = RenderHarness.Inventory();
+        data["inventory"]![0]!["model"] = hostile;
+
+        var html = await harness.RenderHtmlAsync(data: data);
+
+        Assert.That(html, Does.Not.Match("[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]"));
+        Assert.That(html, Is.EqualTo($"<p title=\"{written}\">{written}</p><p>{written}</p>[{written}]{written}<p>{written}|$32,990</p>"));
     }
 }
