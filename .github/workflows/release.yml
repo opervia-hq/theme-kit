@@ -1,9 +1,9 @@
 name: Release
 
 # A v* tag builds, tests and packs the four packages, then creates a draft GitHub release with the packages attached and
-# the notes from CHANGELOG.md. Pushing to nuget.org is a second job in the `nuget` environment, which waits until a
-# maintainer approves it: nuget.org has no staging area, and a pushed version can be unlisted but never deleted.
-# Approving is the promotion. See RELEASING.md.
+# the notes from CHANGELOG.md. The `publish` job, in the `nuget` environment, waits for a maintainer's approval, then
+# stages the packages on nuget.org in the group Opervia.ThemeKit with a staging-only API key. Nothing becomes public
+# from CI: a maintainer promotes the group on nuget.org (with 2FA), then publishes the draft release. See RELEASING.md.
 on:
   push:
     tags: ['v*']
@@ -62,29 +62,27 @@ jobs:
     runs-on: ubuntu-latest
     environment: nuget   # required reviewers: the job waits here until approved
     permissions:
-      contents: write   # publish the draft release
+      contents: read
 
     steps:
+      - uses: actions/checkout@v5
+
+      # `dotnet package stage push` is in the .NET 11 SDK (11.0.100 and later). Only this job uses it; build and test
+      # above stay on .NET 10.
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.1xx
 
       - uses: actions/download-artifact@v8
         with:
           name: packages
           path: packages
 
-      # Each .snupkg is pushed with its .nupkg. --skip-duplicate: a library whose version didn't change is left as it is.
-      - name: Push to nuget.org
+      # Each .snupkg is staged with its .nupkg. A version already on nuget.org is skipped, so a library whose version
+      # didn't change is left as it is. NUGET_API_KEY is a staging-only key: it can't publish directly.
+      - name: Stage on nuget.org
+        shell: pwsh
         env:
           NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
-        run: >-
-          dotnet nuget push "packages/*.nupkg"
-          --api-key "$NUGET_API_KEY"
-          --source https://api.nuget.org/v3/index.json
-          --skip-duplicate
-
-      - name: Publish the GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
+          DOTNET_NOLOGO: 'true'
+        run: ./build/stage-packages.ps1 -Packages packages -Group Opervia.ThemeKit
