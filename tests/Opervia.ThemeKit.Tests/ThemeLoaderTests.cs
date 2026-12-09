@@ -239,13 +239,16 @@ public class ThemeLoaderTests
     }
 
     [Test]
-    public void Unknown_properties_are_ignored()
+    public void Unknown_properties_warn_and_are_ignored()
     {
         using var temp = new TempTheme().WithManifest("""{ "formatVersion": 1, "futureKey": { "x": 1 } }""");
 
         var result = ThemeLoader.Load(temp.Root);
 
-        Assert.That(result.Problems, Is.Empty);
+        Assert.That(result.Problems, Is.EqualTo(new[]
+        {
+            new Problem("theme.json:1", ProblemCodes.ThemeUnknownProperty, "Unknown property \"futureKey\": it is ignored.", ProblemSeverity.Warning),
+        }));
         Assert.That(result.Theme!.Manifest.FormatVersion, Is.EqualTo(1));
     }
 

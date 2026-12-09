@@ -4,7 +4,7 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 
 ## Format and validation
 
-1. **Unknown properties are ignored** in `theme.json`, schemas, front matter and `site.json`. Should the validator warn about likely typos instead?
+1. ~~**Unknown properties are ignored**~~ **Decided** (before 1.0): an unknown property in `theme.json`, a component schema, a data schema or layout front matter is a warning, `theme.unknown_property`, at the file and line, with its full name (`tokens.color.primary.defualt`) and a "did you mean" when a defined name is close. It is still ignored, so newer themes load in older tools. Names the author chooses (tokens, brand, defaults, fields) and free JSON values (defaults, field values) aren't checked. `site.json` keeps `site.unknown_field`. The starter theme, the conformance themes and both example themes have none.
 2. **Empty front matter** (`---` immediately followed by `---`) is `layout.invalid_front_matter`, since an empty string is not JSON. Should it mean "no front matter"?
 3. **A layout with broken front matter is left out** of the loaded theme rather than loaded without data.
 4. **Allowed characters for `font` and `choice` token values** are letters, digits, spaces, commas, hyphens and underscores, so the values are safe to write into CSS. Font names with quotes, periods or non-ASCII letters are rejected. Widen if real fonts need it.

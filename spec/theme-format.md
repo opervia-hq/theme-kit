@@ -181,7 +181,7 @@ A **snippet** is a partial: `snippets/<name>.liquid`, rendered with `{% render "
 
 - Comments, trailing commas and duplicate property names are errors.
 - Property names are case-sensitive (`formatVersion`, not `FormatVersion`).
-- Unknown properties are ignored, so a theme written for a newer format still loads in an older tool.
+- An unknown property is a warning, `theme.unknown_property`, that names it and suggests a close defined name (a likely typo). Otherwise it is ignored, so a theme written for a newer format still loads in an older tool. This applies to data schemas too; `site.json` has its own rules (`site.unknown_field`).
 - A value of the wrong type (for example `"pageSize": "ten"` or `"tokens": []`) is reported as invalid JSON.
 
 ### Layout front matter
@@ -596,6 +596,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `theme.invalid_json` | `theme.json` or a component schema cannot be read as JSON (see [JSON files](#json-files)). Nothing else in that file is checked. | the file, with line |
 | `theme.missing_property` | `name` or `version` is missing or blank. | `theme.json` |
 | `theme.unsupported_format_version` | `formatVersion` is missing or is not `1`. | `theme.json` |
+| `theme.unknown_property` | **Warning.** `theme.json`, a component schema, a data schema or a layout's front matter has a property the format doesn't define, e.g. `fomatVersion` or a token's `defualt`. It is ignored. The message gives the property's full name and, when a defined name is close, suggests it. Names inside `tokens`, `brand`, `defaults` and `fields` are the theme's own, and values that are free JSON (defaults and field values) aren't checked. | the file, with line |
 | `theme.missing_layouts` | `layouts/` has no `.liquid` files. Not raised when a layout exists but its front matter is unreadable. | `layouts` |
 
 ### Tokens
