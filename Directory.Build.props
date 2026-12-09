@@ -12,4 +12,31 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
+  <!-- NuGet metadata shared by the four packages; each project sets its Version, Description, tags and README. -->
+  <PropertyGroup>
+    <Authors>Opervia Theme Kit Contributors</Authors>
+    <Copyright>Copyright (c) 2026 Opervia Theme Kit Contributors</Copyright>
+    <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/opervia-hq/theme-kit</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/opervia-hq/theme-kit</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+
+    <!-- Source Link (built into the .NET SDK): the repository URL and commit go into each package, and the PDBs point
+         at the exact sources on GitHub. Symbols ship as .snupkg. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+    <!-- Deterministic builds: the same commit gives the same binaries. On CI, paths are normalised too. -->
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <!-- Each package's README is the README.md in its project folder. -->
+  <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/README.md')">
+    <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
 </Project>

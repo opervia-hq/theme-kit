@@ -1,0 +1,14 @@
+# Opervia.ThemeKit.Format
+
+The theme format of the [Opervia Theme Kit](https://github.com/opervia-hq/theme-kit), version 1, without a template engine: load site values
+(`SiteLoader`) and data (`DataLoader`), and resolve one site's tokens, brand and sections against a theme
+(`SiteResolver.Resolve`). Every problem is a `Problem` with a path, a stable code from `ProblemCodes` and a severity.
+
+To check and render a theme, use [Opervia.ThemeKit.Rendering](https://www.nuget.org/packages/Opervia.ThemeKit.Rendering),
+which depends on this package.
+
+**Version 0.x:** the library API may change between minor versions until 1.0. The theme format itself is frozen at
+version 1, and the `opervia-theme` CLI and MCP server are stable across 1.x.
+
+- [Theme format specification](https://github.com/opervia-hq/theme-kit/blob/main/spec/theme-format.md)
+- Licence: MIT OR Apache-2.0

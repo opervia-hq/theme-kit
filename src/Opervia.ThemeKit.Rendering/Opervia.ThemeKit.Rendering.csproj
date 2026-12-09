@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Description>Sandboxed rendering of Opervia themes for one site: Liquid templates, untrusted data always encoded, limits on time, work and output.</Description>
+    <PackageTags>opervia;theme;liquid;renderer;sandbox;html</PackageTags>
     <!-- Only HtmlTextEncoder: TextEncoder's abstract members take pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
