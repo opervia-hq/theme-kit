@@ -30,6 +30,8 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     private readonly IReadOnlyDictionary<OutputStatement, IReadOnlyList<string>> assignments;
     private readonly List<DataRead> dataReads = [];
     private readonly HashSet<(string Path, int? Line)> seenReads = [];
+    private readonly List<UnknownFilter> unknownFilters = [];
+    private readonly FilterCollection filters;
 
     /// <summary>Loop variables in scope, innermost last: the path each one stands for, or null when it isn't a variable path.</summary>
     private readonly List<(string Name, IReadOnlyList<string>? Path)> loopVariables = [];
@@ -44,17 +46,19 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
     private readonly StringBuilder recent = new();
     private bool inStyleElement;
 
-    private FluidTemplateAnalyzer(FluidCompiledTemplate template)
+    private FluidTemplateAnalyzer(FluidCompiledTemplate template, FilterCollection filters)
     {
         this.template = template;
+        this.filters = filters;
         assignments = FluidAssignments.Find(template.Parsed);
     }
 
-    public static TemplateAnalysis Analyze(FluidCompiledTemplate template)
+    /// <param name="filters">The engine's filters: any other filter name is listed in <see cref="TemplateAnalysis.UnknownFilters"/>.</param>
+    public static TemplateAnalysis Analyze(FluidCompiledTemplate template, FilterCollection filters)
     {
-        var analyzer = new FluidTemplateAnalyzer(template);
+        var analyzer = new FluidTemplateAnalyzer(template, filters);
         analyzer.VisitTemplate(template.Parsed);
-        return new TemplateAnalysis(analyzer.sections, analyzer.snippets, analyzer.variables.ToList(), analyzer.placedOutputs, analyzer.dataReads);
+        return new TemplateAnalysis(analyzer.sections, analyzer.snippets, analyzer.variables.ToList(), analyzer.placedOutputs, analyzer.dataReads, analyzer.unknownFilters);
     }
 
     /// <summary>Optional statements (a missing <c>{% else %}</c>) are visited as null.</summary>
@@ -75,6 +79,17 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
         {
             current = outer;
         }
+    }
+
+    protected override Expression VisitFilterExpression(FilterExpression expression)
+    {
+        if (!filters.TryGetValue(expression.Name, out _))
+        {
+            var known = filters.Select(f => f.Key);
+            unknownFilters.Add(new UnknownFilter(expression.Name, current is null ? null : LineOf(current), Format.NameSuggestion.Closest(expression.Name, known)));
+        }
+
+        return base.VisitFilterExpression(expression);
     }
 
     /// <summary>Optional expressions (a loop without <c>limit</c>) are visited as null.</summary>

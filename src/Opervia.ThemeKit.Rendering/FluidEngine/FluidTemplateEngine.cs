@@ -64,7 +64,7 @@ internal sealed partial class FluidTemplateEngine : ITemplateEngine
         static TemplateCompileResult Failed(Problem problem) => new(null, [problem]);
     }
 
-    public TemplateAnalysis Analyze(ICompiledTemplate template) => FluidTemplateAnalyzer.Analyze(Unwrap(template));
+    public TemplateAnalysis Analyze(ICompiledTemplate template) => FluidTemplateAnalyzer.Analyze(Unwrap(template), options.Filters);
 
     public async Task<RenderResult> RenderAsync(TemplateRenderRequest request, CancellationToken cancellationToken = default)
     {

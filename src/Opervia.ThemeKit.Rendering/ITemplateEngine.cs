@@ -60,12 +60,19 @@ public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnl
 /// (see <see cref="DataRead"/>). A dynamic index ends the path; a read whose variable is set by <c>{% assign %}</c> or
 /// <c>{% capture %}</c> before it, or that loops over something other than a variable path, isn't listed.
 /// </param>
+/// <param name="UnknownFilters">Each use of a filter name the engine doesn't have, in source order.</param>
 public sealed record TemplateAnalysis(
     IReadOnlyList<SectionReference> Sections,
     IReadOnlyList<TemplateReference> Snippets,
     IReadOnlyList<string> Variables,
     IReadOnlyList<PlacedOutput> PlacedOutputs,
-    IReadOnlyList<DataRead> DataReads);
+    IReadOnlyList<DataRead> DataReads,
+    IReadOnlyList<UnknownFilter> UnknownFilters);
+
+/// <summary>A filter name the engine doesn't know, e.g. <c>saf_url</c>; such a filter does nothing.</summary>
+/// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
+/// <param name="Suggestion">The engine's filter with a close name, e.g. <c>safe_url</c>, or null.</param>
+public sealed record UnknownFilter(string Name, int? Line, string? Suggestion);
 
 /// <summary>
 /// A variable path a template reads, e.g. <c>["record", "price"]</c> for <c>record.price</c>. Inside

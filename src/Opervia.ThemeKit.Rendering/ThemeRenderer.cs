@@ -50,7 +50,7 @@ public sealed class ThemeRenderer
     /// <c>template.too_large</c>, <c>layout.unknown_section</c>, <c>layout.invalid_section_id</c>,
     /// <c>layout.reserved_section_argument</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
     /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c>,
-    /// <c>template.data_in_style</c>, <c>template.undeclared_field</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
+    /// <c>template.data_in_style</c>, <c>template.undeclared_field</c>, <c>template.unknown_filter</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
     /// </summary>
     public static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
@@ -102,6 +102,12 @@ public sealed class ThemeRenderer
                     var where = output.Placement == OutputPlacement.StyleAttribute ? "a style=\"…\" attribute" : "a <style> element";
                     problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateDataInStyle, $"{{{{ {output.Variable ?? "…"} }}}} writes data into {where}. Values reach CSS only through theme tokens and {{% theme_styles %}}.", ProblemSeverity.Warning));
                 }
+            }
+
+            foreach (var filter in analysis.UnknownFilters)
+            {
+                var hint = filter.Suggestion is { } close ? $" Did you mean \"{close}\"?" : "";
+                problems.Add(new Problem(At(template, filter.Line), ProblemCodes.TemplateUnknownFilter, $"\"{filter.Name}\" isn't a filter, so it does nothing: the value is written unchanged.{hint}", ProblemSeverity.Warning));
             }
         }
 

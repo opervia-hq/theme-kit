@@ -647,6 +647,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`, `asset_url` or `absolute_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
 | `template.data_in_style` | **Warning.** An output is inside a `style="…"` attribute or a `<style>` element. Values reach CSS only through tokens and `{% theme_styles %}`. | the template, with line |
 | `template.undeclared_field` | **Warning.** A template reads a field of a data record that the list's [data schema](#data-schemas) doesn't declare: `record.x` in a `record` layout, `records[0].x` or a loop variable's `.x` in a `list` layout, or the same through a section's or snippet's argument. Also a name an `image` doesn't have, or a name read from a `list` other than an item, `first`, `last` or `size`. Dynamic access (`record[name]`) isn't checked. | the template, with line |
+| `template.unknown_filter` | **Warning.** A template uses a filter name the renderer doesn't have, e.g. `saf_url` for `safe_url`. Such a filter does nothing: the value is written unchanged. Filter names are case-sensitive; the message suggests a filter with a close name. | the template, with line |
 
 ### Site values
 

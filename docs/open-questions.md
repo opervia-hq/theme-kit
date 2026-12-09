@@ -57,7 +57,7 @@ Questions the format spec (AGENTS.md §5) does not answer yet. Each records the 
 
 33. **`guardrails.contrast` is read but not checked.** §5.2 shows `"contrast": "AA"` without saying what it applies to (token pairs? which ones?) or which levels are allowed. The spec lists it as "accepted, not checked yet".
 34. **`{% include %}` works**, as standard Liquid: it finds the same snippets as `{% render %}` but shares the caller's variables. Keep it, or remove it so every partial is isolated? Its not-found message also says `{% render "…" %}`.
-35. **Unknown filters are silently ignored**: `{{ x | saf_url }}` renders `x` unchanged. `template.unsafe_url` catches that typo in `href`/`src`, but nothing else does. Compiling could report unknown filter names (a new code, e.g. `template.unknown_filter`).
+35. ~~**Unknown filters are silently ignored**~~ **Decided** (before 1.0): compiling reports each filter name the engine doesn't have as `template.unknown_filter`, a warning at the template and line, with a "did you mean" when one filter name is close (`saf_url` → `safe_url`). The filter still does nothing, so output is unchanged. Names are case-sensitive, as in Liquid, so `Upcase` warns too and suggests `upcase`.
 
 ## MCP server (slice 10)
 
