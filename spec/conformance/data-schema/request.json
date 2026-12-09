@@ -1,0 +1,21 @@
+{
+  "layout": "home",
+  "problems": [
+    "snippets/card.liquid:4: template.undeclared_field",
+    "data.json#listings[1].title: data.missing_field",
+    "data.json#listings[1].status: data.invalid_field_type",
+    "data.json#listings[1].price: data.invalid_field_type",
+    "data.json#listings[1].featured: data.invalid_field_type",
+    "data.json#listings[1].listed: data.invalid_field_type",
+    "data.json#listings[1].link: data.invalid_field_type",
+    "data.json#listings[1].accent: data.invalid_field_type",
+    "data.json#listings[1].notes: data.invalid_field_type",
+    "data.json#listings[1].address.city: data.missing_field",
+    "data.json#listings[1].address.zip: data.unknown_field",
+    "data.json#listings[1].photos[0]: data.invalid_field_type",
+    "data.json#listings[1].rooms[0].size: data.invalid_field_type",
+    "data.json#listings[1].colour: data.unknown_field",
+    "data.json#listings[2].title: data.invalid_field_type",
+    "data.json#listings[2].photos: data.invalid_field_type"
+  ]
+}

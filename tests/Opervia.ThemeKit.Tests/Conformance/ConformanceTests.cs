@@ -24,6 +24,26 @@ public class ConformanceTests
         Assert.That(Cases(), Is.SupersetOf(new[] { "list", "record", "overrides" }));
     }
 
+    [Test]
+    public async Task The_data_schema_case_renders_the_same_without_its_schema()
+    {
+        // Schemas are a contract and a check, never a converter: removing one changes the warnings, not the page.
+        using var copy = CopyCase("data-schema");
+        Directory.Delete(Path.Combine(copy.Path, ConformanceRunner.ThemeFolder, "data"), recursive: true);
+        File.WriteAllText(Path.Combine(copy.Path, ConformanceRunner.RequestFile), """{ "layout": "home", "problems": ["layouts/home.liquid: data.missing_schema"] }""");
+
+        Assert.That(await ConformanceRunner.RunAsync(copy.Path), Is.Null);
+    }
+
+    [Test]
+    public async Task Runner_reports_sample_data_warnings()
+    {
+        using var copy = CopyCase("data-schema");
+        File.WriteAllText(Path.Combine(copy.Path, ConformanceRunner.RequestFile), """{ "layout": "home", "problems": ["snippets/card.liquid:4: template.undeclared_field"] }""");
+
+        Assert.That(await ConformanceRunner.RunAsync(copy.Path), Does.StartWith("problems differ").And.Contain("data.json#listings[1].price: data.invalid_field_type"));
+    }
+
     // Normalisation
 
     [TestCase("<p>a</p>\n  <p>b</p>", "<p>a</p><p>b</p>")]

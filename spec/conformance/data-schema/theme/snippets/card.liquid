@@ -1,0 +1,5 @@
+<li data-status="{{ car.status }}">
+  <a href="{{ car.link | safe_url }}">{{ car.title }}</a> {{ car.price }} {{ car.listed }}{% if car.featured %} featured{% endif %}
+  <span>{{ car.address.city }}</span> <img src="{{ car.photos.first.url | safe_url }}" alt="{{ car.photos.first.alt }}">
+  {% for room in car.rooms %}<i>{{ room.name }} {{ room.size }}</i>{% endfor %} {{ car.notes | markdown }} <b>{{ car.colour }}</b>
+</li>

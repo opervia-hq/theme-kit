@@ -53,8 +53,8 @@ public partial class SpecTests
 
     // JSON keys
 
-    /// <summary>The files the format defines: theme.json, component schemas, layout front matter and site.json.</summary>
-    private static readonly Type[] FormatRoots = [typeof(ThemeManifest), typeof(ComponentSchema), typeof(LayoutFrontMatter), typeof(SiteConfig)];
+    /// <summary>The files the format defines: theme.json, component schemas, data schemas, layout front matter and site.json.</summary>
+    private static readonly Type[] FormatRoots = [typeof(ThemeManifest), typeof(ComponentSchema), typeof(DataSchema), typeof(LayoutFrontMatter), typeof(SiteConfig)];
 
     private static IEnumerable<string> KeysInCode()
     {
@@ -91,7 +91,18 @@ public partial class SpecTests
     public void Key_discovery_reaches_nested_models()
     {
         // Guards the test above: tokens → TokenDefinition, fields → FieldDefinition, data → LayoutDataSource.
-        Assert.That(KeysInCode(), Is.SupersetOf(new[] { "formatVersion", "options", "alt", "pageSize", "contrast", "required" }));
+        Assert.That(KeysInCode(), Is.SupersetOf(new[] { "formatVersion", "options", "alt", "pageSize", "contrast", "required", "item", "key" }));
+    }
+
+    [Test]
+    public void The_data_field_types_table_lists_exactly_the_data_field_types()
+    {
+        var section = Section("Data schemas");
+        var table = section[section.IndexOf("| Type | Value |", StringComparison.Ordinal)..];
+        var types = table.Split('\n').Skip(2).TakeWhile(line => line.StartsWith('|'))
+            .Select(line => line.Split('|')[1].Trim().Trim('`'));
+
+        Assert.That(types, Is.EquivalentTo(DataSchemaFile.Types));
     }
 
     [Test]

@@ -1,0 +1,22 @@
+{
+  "listings": [
+    {
+      "slug": "maple-house", "title": "Maple House", "status": "for-sale", "price": 450000, "featured": true,
+      "listed": "2026-03-01", "link": "/listings/maple-house", "accent": "#336699", "notes": "Close to **parks**.",
+      "address": { "city": "Springfield" },
+      "photos": [ { "url": "/photos/maple.jpg", "alt": "Front", "width": 800, "height": 600 } ],
+      "rooms": [ { "name": "Kitchen", "size": 14 } ]
+    },
+    {
+      "slug": "oak-flat", "status": "rented", "price": "15990", "featured": "yes",
+      "listed": "March 2026", "link": "javascript:alert(1)", "accent": "blue", "notes": 5,
+      "address": { "zip": "12345" },
+      "photos": [ { "url": "data:text/html,x", "alt": "Hall" } ],
+      "rooms": [ { "name": "Hall", "size": "large" } ],
+      "colour": "red"
+    },
+    {
+      "slug": "cedar-court-with-a-very-long-title", "title": "Cedar Court with a very long title", "photos": "none"
+    }
+  ]
+}
