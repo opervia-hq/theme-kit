@@ -63,6 +63,7 @@ public static class ProblemCodes
     // Raised by the renderer when it compiles a theme.
     public const string TemplateParseError = "template.parse_error";
     public const string TemplateTooLarge = "template.too_large";
+    public const string TemplateComponentRender = "template.component_render";
 
     // Warnings raised when a theme is compiled.
     public const string TemplateUnsafeUrl = "template.unsafe_url";

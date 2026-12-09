@@ -133,7 +133,7 @@ public sealed record SectionReference(string? Name, int? Line, IReadOnlyList<str
 
 /// <summary>Everything one render needs. The engine reads nothing else.</summary>
 /// <param name="Model">The template's variables; untrusted data, only JSON (AGENTS.md §6.5).</param>
-/// <param name="Partials">Templates <c>{% render "name" %}</c> may use, keyed by name, e.g. <c>card</c> or <c>components/hero</c>.</param>
+/// <param name="Partials">Templates <c>{% render "name" %}</c> may use, keyed by name, e.g. <c>card</c>.</param>
 /// <param name="Sections">
 /// Looks up <c>{% section "name" %}</c> by component name and placement id (null without one); null means there is
 /// no such section.

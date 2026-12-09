@@ -29,6 +29,9 @@ public sealed class ThemeRenderer
     /// <summary>Filters whose output can't choose a URL's scheme, so it may start an <c>href</c> or <c>src</c> value.</summary>
     private static readonly HashSet<string> UrlSafeFilters = new(StringComparer.Ordinal) { SafeUrlFilter, AssetUrlFilter, AbsoluteUrlFilter };
 
+    /// <summary><c>{% render "components/…" %}</c> is refused (open question 12): components are placed with <c>{% section %}</c>.</summary>
+    private const string ComponentRenderPrefix = "components/";
+
     private readonly Theme theme;
     private readonly ITemplateEngine engine;
     private readonly IReadOnlyDictionary<string, ICompiledTemplate> layouts;
@@ -48,7 +51,7 @@ public sealed class ThemeRenderer
     /// <summary>
     /// Compiles every layout, component and snippet, then checks what they use. Errors: <c>template.parse_error</c>,
     /// <c>template.too_large</c>, <c>layout.unknown_section</c>, <c>layout.invalid_section_id</c>,
-    /// <c>layout.reserved_section_argument</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
+    /// <c>layout.reserved_section_argument</c>, <c>template.component_render</c>, and <c>defaults.unknown_section</c> / <c>defaults.unknown_variant</c>
     /// for <c>defaults</c> keys that aren't component names (section ids). Warnings: <c>template.unsafe_url</c>,
     /// <c>template.data_in_style</c>, <c>template.undeclared_field</c>, <c>template.unknown_filter</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
@@ -77,11 +80,6 @@ public sealed class ThemeRenderer
             Add(compiled.Partials, name, new TemplateSource($"snippets/{name}.liquid", source));
         }
 
-        foreach (var (name, component) in compiled.Components)
-        {
-            compiled.Partials[$"components/{name}"] = component;
-        }
-
         var analyses = new Dictionary<ICompiledTemplate, TemplateAnalysis>(ReferenceEqualityComparer.Instance);
         foreach (var template in compiled.Layouts.Values.Concat(compiled.Components.Values).Concat(compiled.Partials.Values).Distinct())
         {
@@ -102,6 +100,12 @@ public sealed class ThemeRenderer
                     var where = output.Placement == OutputPlacement.StyleAttribute ? "a style=\"…\" attribute" : "a <style> element";
                     problems.Add(new Problem(At(template, output.Line), ProblemCodes.TemplateDataInStyle, $"{{{{ {output.Variable ?? "…"} }}}} writes data into {where}. Values reach CSS only through theme tokens and {{% theme_styles %}}.", ProblemSeverity.Warning));
                 }
+            }
+
+            foreach (var snippet in analysis.Snippets.Where(s => s.Name.StartsWith(ComponentRenderPrefix, StringComparison.Ordinal)))
+            {
+                var component = snippet.Name[ComponentRenderPrefix.Length..];
+                problems.Add(new Problem(At(template, snippet.Line), ProblemCodes.TemplateComponentRender, $"{{% render \"{snippet.Name}\" %}} renders a component as a snippet, which isn't supported: place it with {{% section \"{component}\" %}}, which gives it its variant and fields."));
             }
 
             foreach (var filter in analysis.UnknownFilters)
@@ -443,7 +447,7 @@ public sealed class ThemeRenderer
         public Dictionary<string, ICompiledTemplate> Layouts { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, ICompiledTemplate> Components { get; } = new(StringComparer.Ordinal);
 
-        /// <summary>What <c>{% render %}</c> may use: snippets by name, components as <c>components/name</c>.</summary>
+        /// <summary>What <c>{% render %}</c> may use: the theme's snippets, by name. Components are placed only with <c>{% section %}</c>.</summary>
         public Dictionary<string, ICompiledTemplate> Partials { get; } = new(StringComparer.Ordinal);
 
         /// <summary>Section id → the component it places.</summary>
