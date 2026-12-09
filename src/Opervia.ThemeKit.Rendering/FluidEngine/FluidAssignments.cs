@@ -15,7 +15,6 @@ internal sealed class FluidAssignments
     private readonly Dictionary<string, SortedSet<string>> lastFilters = new(StringComparer.Ordinal);
     private readonly HashSet<string> setOtherwise = new(StringComparer.Ordinal);
     private readonly Dictionary<OutputStatement, string> assignedBefore = new(ReferenceEqualityComparer.Instance);
-    private bool includes;
 
     private FluidAssignments()
     {
@@ -31,10 +30,6 @@ internal sealed class FluidAssignments
 
         var walk = new FluidAssignments();
         walk.Walk(statements, []);
-        if (walk.includes)
-        {
-            return new Dictionary<OutputStatement, IReadOnlyList<string>>();
-        }
 
         return walk.assignedBefore
             .Where(pair => !walk.setOtherwise.Contains(pair.Value))
@@ -94,10 +89,6 @@ internal sealed class FluidAssignments
 
                 case DecrementStatement counter:
                     setOtherwise.Add(counter.Identifier);
-                    break;
-
-                case IncludeStatement:
-                    includes = true;
                     break;
 
                 case TagStatement block:

@@ -388,7 +388,7 @@ Templates use standard Liquid: `if`, `unless`, `case`, `for`, `assign`, `capture
 | `{% section "name" %}` | Renders component `name`. Inside it, `variant` and `fields` hold the section's resolved values. Like `{% render %}`, it sees `site`, `records` and `record`, but not variables the layout created with `assign` or `capture`. Takes an optional `id` and data arguments: see [Section ids and arguments](#section-ids-and-arguments). |
 | `{% theme_styles %}` | `<style>:root{--color-primary:#0055AA;…}</style>`, one custom property per token in `theme.json` order (`color.primary` → `--color-primary`), with each `@font-face` rule of the chosen fonts on its own line before `:root` (see [Fonts](#fonts)), then `<link rel="stylesheet" href="/assets/theme.css">` on a new line if the theme has `assets/theme.css`. |
 | `{% render "name" %}` | Standard Liquid: renders `snippets/name.liquid` in its own scope. `{% render "components/name" %}` renders a component template directly. Nothing else can be rendered. |
-| `{% include "name" %}` | Standard Liquid: like `render`, with the same names, but shares the caller's variables. |
+| `{% include "name" %}` | Not supported: a `template.parse_error` that points to `{% render %}`. Standard Liquid's `include` shares the caller's variables; every partial here is isolated, and takes what it needs as `render` arguments. |
 
 Arguments to `{% render %}` and `{% section %}` can't take filters: `{% render "card", link: record.link | safe_url %}` is a `template.parse_error`. Assign first, then pass the variable: `{% assign link = record.link | safe_url %}{% render "card", link: link %}`.
 
@@ -467,7 +467,7 @@ A site's `link` field value that is refused is reported as `site.invalid_link`, 
 
 - every `assign` to it in that template ends with one of those three filters;
 - one of them runs before the output on every path to it (an `assign` inside `{% if %}`, `{% case %}` or a loop body doesn't count after that block);
-- nothing else in the template sets it (`capture`, a `for` or `tablerow` variable, `increment`, `decrement`), and the template doesn't use `{% include %}`, which shares variables.
+- nothing else in the template sets it (`capture`, a `for` or `tablerow` variable, `increment`, `decrement`).
 
 ```liquid
 {% for record in records %}
@@ -642,7 +642,7 @@ The CLI prints one problem per line and exits `0` (no errors), `1` (errors) or `
 | `layout.unknown_section` | A layout, component or snippet uses `{% section "name" %}` and there is no component `name`. Found when compiling, so tags inside `{% comment %}` and `{% raw %}` are not checked; a section whose name is computed is checked only when it renders. | the template, with line |
 | `layout.invalid_section_id` | A `{% section %}` tag's `id` is not a quoted string, breaks the [naming rule](#section-ids-and-arguments), is a component's name, or is already used with another component; or the tag has an `id` but its component's name is computed. | the template, with line |
 | `layout.reserved_section_argument` | A `{% section %}` tag passes a reserved name as a data argument: `fields`, `variant`, `site`, `records` or `record`. Raised once per name per tag. | the template, with line |
-| `template.parse_error` | A layout, component or snippet is not valid Liquid. The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
+| `template.parse_error` | A layout, component or snippet is not valid Liquid, or uses `{% include %}`, which isn't supported (use `{% render %}`). The message gives the column. Line numbers in layouts count from the top of the file, front matter included. | the template, with line |
 | `template.too_large` | A layout, component or snippet is over 200 KB (UTF-8). | the template |
 | `template.unsafe_url` | **Warning.** An output starts an `href` or `src` value (`href="{{ x }}"`, also unquoted or with single quotes) and its last filter isn't `safe_url`, `asset_url` or `absolute_url`, and it isn't a variable assigned with one of them (the exact rule is in [Links and styles](#links-and-styles)). | the template, with line |
 | `template.data_in_style` | **Warning.** An output is inside a `style="…"` attribute or a `<style>` element. Values reach CSS only through tokens and `{% theme_styles %}`. | the template, with line |

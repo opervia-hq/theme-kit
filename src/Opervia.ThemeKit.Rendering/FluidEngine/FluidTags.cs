@@ -28,7 +28,15 @@ internal static class FluidTags
         parser.RegisteredTags[Capture] = parser.RegisteredTags[Capture].Then<Statement>(statement => statement is CaptureStatement capture
             ? new ParserBlockStatement<CaptureStatement>(Capture, capture, [capture], CaptureAsync)
             : statement);
+
+        // Removed (open question 34): include shares the caller's variables; every partial is isolated with render.
+        parser.RegisteredTags[Include] = Always<Statement>(null!).Error(IncludeRemoved);
     }
+
+    private const string Include = "include";
+
+    /// <summary>The parse error <c>{% include %}</c> gives.</summary>
+    public static readonly string IncludeRemoved = "{% include %} isn't supported: use {% render \"name\" %}, passing the variables the snippet needs, e.g. {% render \"card\", record: record %}";
 
     /// <summary>Runs Fluid's capture, then stores its output as a <see cref="FluidCapturedValue"/>.</summary>
     private static async ValueTask<Completion> CaptureAsync(CaptureStatement capture, IReadOnlyList<Statement> statements, IFluidOutput output, TextEncoder encoder, TemplateContext context)
