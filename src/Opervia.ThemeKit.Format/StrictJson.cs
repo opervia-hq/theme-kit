@@ -17,7 +17,8 @@ internal static class StrictJson
 
     /// <summary>Deserializes <paramref name="json"/>, or adds a problem with <paramref name="code"/> and returns null.</summary>
     /// <param name="firstLine">1-based line in the file where <paramref name="json"/> starts.</param>
-    public static T? Parse<T>(string json, string path, int firstLine, string code, List<Problem> problems)
+    /// <param name="warnUnknown">Also warn about properties the model doesn't read (<c>theme.unknown_property</c>).</param>
+    public static T? Parse<T>(string json, string path, int firstLine, string code, List<Problem> problems, bool warnUnknown = false)
         where T : class
     {
         try
@@ -26,6 +27,10 @@ internal static class StrictJson
             if (value is null)
             {
                 problems.Add(new Problem(path, code, "Expected a JSON object but found null."));
+            }
+            else if (warnUnknown)
+            {
+                problems.AddRange(UnknownProperties.Find(json, typeof(T), path, firstLine));
             }
 
             return value;

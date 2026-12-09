@@ -52,7 +52,7 @@ public static class ThemeLoader
             return null;
         }
 
-        return StrictJson.Parse<ThemeManifest>(text, ManifestFileName, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
+        return StrictJson.Parse<ThemeManifest>(text, ManifestFileName, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems, warnUnknown: true);
     }
 
     private static Dictionary<string, Layout> LoadLayouts(ISource source, List<Problem> problems)
@@ -84,7 +84,7 @@ public static class ThemeLoader
                 return null;
 
             default:
-                var frontMatter = StrictJson.Parse<LayoutFrontMatter>(split.Json, path, firstLine: 2, ProblemCodes.LayoutInvalidFrontMatter, problems);
+                var frontMatter = StrictJson.Parse<LayoutFrontMatter>(split.Json, path, firstLine: 2, ProblemCodes.LayoutInvalidFrontMatter, problems, warnUnknown: true);
                 return frontMatter is null ? null : new Layout(name, path, frontMatter, split.Body, split.BodyStartLine);
         }
     }
@@ -102,7 +102,7 @@ public static class ThemeLoader
             var schemaText = source.ReadText(schemaPath);
             if (schemaText is not null)
             {
-                schema = StrictJson.Parse<ComponentSchema>(schemaText, schemaPath, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems);
+                schema = StrictJson.Parse<ComponentSchema>(schemaText, schemaPath, firstLine: 1, ProblemCodes.ThemeInvalidJson, problems, warnUnknown: true);
             }
 
             components[name] = new Component(
@@ -124,7 +124,7 @@ public static class ThemeLoader
         {
             var list = file[..^DataSchemaFile.Suffix.Length];
             var path = $"{DataSchemaFile.Folder}/{file}";
-            var schema = StrictJson.Parse<DataSchema>(source.ReadText(path)!, path, firstLine: 1, ProblemCodes.DataInvalidSchema, problems);
+            var schema = StrictJson.Parse<DataSchema>(source.ReadText(path)!, path, firstLine: 1, ProblemCodes.DataInvalidSchema, problems, warnUnknown: true);
             schemas[list] = new DataSchemaFile(list, path, schema);
         }
 

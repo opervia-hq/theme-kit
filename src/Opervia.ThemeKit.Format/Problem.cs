@@ -30,6 +30,7 @@ public static class ProblemCodes
     public const string ThemeMissingLayouts = "theme.missing_layouts";
     public const string ThemeMissingProperty = "theme.missing_property";
     public const string ThemeUnsupportedFormatVersion = "theme.unsupported_format_version";
+    public const string ThemeUnknownProperty = "theme.unknown_property";
 
     public const string TokenInvalidName = "token.invalid_name";
     public const string TokenInvalidType = "token.invalid_type";
