@@ -125,18 +125,18 @@ internal sealed class RenderHarness : IDisposable
 
     public ThemeRenderer Compile(RenderLimits? limits = null)
     {
-        var compiled = ThemeRenderer.Compile(Load(), limits is null ? null : TemplateEngine.Create(limits));
+        var compiled = ThemeRenderer.Compile(Load(), limits is null ? TestEngine.Instance : TemplateEngine.Create(limits));
         Assert.That(compiled.Problems.Where(p => !allowed.Contains(p.Code)), Is.Empty, "the test theme should compile");
         return compiled.Renderer!;
     }
 
     /// <summary>Compile problems for the theme as it is now.</summary>
-    public IReadOnlyList<Problem> CompileProblems() => ThemeRenderer.Compile(Load()).Problems;
+    public IReadOnlyList<Problem> CompileProblems() => ThemeRenderer.Compile(Load(), TestEngine.Instance).Problems;
 
     public ResolvedSite Site(string siteJson = "{}")
     {
         var theme = Load();
-        var sectionIds = ThemeRenderer.Compile(theme).Renderer?.SectionIds;
+        var sectionIds = ThemeRenderer.Compile(theme, TestEngine.Instance).Renderer?.SectionIds;
         var resolution = SiteResolver.Resolve(theme, SiteLoader.Parse(siteJson).Site!, sectionIds: sectionIds);
         Assert.That(resolution.Problems, Is.Empty, "the test site should be valid");
         return resolution.Site;

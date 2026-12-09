@@ -36,7 +36,7 @@ public class ThemeCheckTests
     {
         using var harness = new RenderHarness();
 
-        var check = ThemeCheck.Run(harness.Theme.Root);
+        var check = ThemeCheck.Run(harness.Theme.Root, TestEngine.Instance);
 
         Assert.That(check.Problems, Is.Empty);
         Assert.That(check.Renderer, Is.Not.Null);
@@ -51,7 +51,7 @@ public class ThemeCheckTests
             .With("theme.json", RenderHarness.Manifest.Replace("\"#C8102E\"", "\"red\""))
             .With("snippets/card.liquid", "{% if %}");
 
-        var check = ThemeCheck.Run(harness.Theme.Root);
+        var check = ThemeCheck.Run(harness.Theme.Root, TestEngine.Instance);
 
         Assert.That(check.Problems.Select(p => p.Code), Is.EquivalentTo(new[] { ProblemCodes.ThemeInvalidJson, ProblemCodes.TokenInvalidDefault, ProblemCodes.TemplateParseError }));
         Assert.That(check.Renderer, Is.Null);
@@ -63,7 +63,7 @@ public class ThemeCheckTests
     {
         using var harness = new RenderHarness().With("theme.json", RenderHarness.Manifest.Replace("\"#C8102E\"", "\"red\""));
 
-        var check = ThemeCheck.Run(harness.Theme.Root);
+        var check = ThemeCheck.Run(harness.Theme.Root, TestEngine.Instance);
 
         Assert.That(check.Problems.Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.TokenInvalidDefault }));
         Assert.That(check.Renderer, Is.Null);
@@ -74,7 +74,7 @@ public class ThemeCheckTests
     {
         using var theme = new TempTheme().With("layouts/home.liquid", "{% if %}");
 
-        var check = ThemeCheck.Run(theme.Root);
+        var check = ThemeCheck.Run(theme.Root, TestEngine.Instance);
 
         Assert.That(check.Problems.Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.ThemeMissingManifest }));
         Assert.That(check.Theme, Is.Null);

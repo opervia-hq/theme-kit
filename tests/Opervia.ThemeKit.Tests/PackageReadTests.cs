@@ -138,7 +138,7 @@ public class PackageReadTests
         using var temp = new TempTheme();
         var path = WritePackage(temp, FixturePackage());
 
-        var check = ThemeCheck.Run(path);
+        var check = ThemeCheck.Run(path, TestEngine.Instance);
 
         Assert.That(check.Problems, Is.Empty);
         Assert.That(check.Renderer, Is.Not.Null);
@@ -151,7 +151,7 @@ public class PackageReadTests
         using var temp = new TempTheme();
         var path = WritePackage(temp, Tamper());
 
-        var check = ThemeCheck.Run(path);
+        var check = ThemeCheck.Run(path, TestEngine.Instance);
 
         Assert.That(check.Theme, Is.Null);
         Assert.That(check.Problems.Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.PackageHashMismatch }));

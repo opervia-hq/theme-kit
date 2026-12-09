@@ -7,7 +7,7 @@ namespace Opervia.ThemeKit.Tests;
 internal sealed class EngineHarness(ITemplateEngine engine)
 {
     public EngineHarness(RenderLimits? limits = null)
-        : this(limits is null ? TemplateEngine.Default : TemplateEngine.Create(limits))
+        : this(limits is null ? TestEngine.Instance : TemplateEngine.Create(limits))
     {
     }
 

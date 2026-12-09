@@ -82,7 +82,7 @@ public class ComponentScaffoldTests
             theme.With(file.Path, file.Content);
         }
 
-        var check = ThemeCheck.Run(theme.Root);
+        var check = ThemeCheck.Run(theme.Root, TestEngine.Instance);
         Assert.That(check.Problems, Is.Empty, "no errors and no warnings");
 
         var site = SiteResolver.Resolve(check.Theme!, SiteConfig.Empty).Site;
