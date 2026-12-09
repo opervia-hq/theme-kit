@@ -68,6 +68,7 @@ public static class ProblemCodes
     public const string TemplateUnsafeUrl = "template.unsafe_url";
     public const string TemplateDataInStyle = "template.data_in_style";
     public const string TemplateUndeclaredField = "template.undeclared_field";
+    public const string TemplateUnknownFilter = "template.unknown_filter";
 
     // Raised when a data file is read.
     public const string DataInvalidJson = "data.invalid_json";
