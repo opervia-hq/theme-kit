@@ -1,0 +1,11 @@
+{
+  "brand": { "tagline": "नमस्ते दुनिया — Ça va? Größe 5 + 5" },
+  "sections": {
+    "hero": {
+      "fields": {
+        "headline": "स्वागत है <script>alert('नमस्ते')</script>",
+        "intro": "**घर** और _café_ — <script>alert(\"हिंदी\")</script> [नक्शा](/मानचित्र)"
+      }
+    }
+  }
+}

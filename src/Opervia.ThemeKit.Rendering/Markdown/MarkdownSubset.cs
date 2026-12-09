@@ -24,7 +24,7 @@ public static partial class MarkdownSubset
 {
     private static readonly MarkdownPipeline Pipeline = CreatePipeline();
 
-    private static readonly HtmlEncoder Encoder = HtmlEncoder.Default;
+    private static readonly TextEncoder Encoder = HtmlTextEncoder.Instance;
 
     /// <summary>The subset's HTML for <paramref name="markdown"/>; untrusted input is fine. Empty input gives <c>""</c>.</summary>
     public static string ToHtml(string markdown)

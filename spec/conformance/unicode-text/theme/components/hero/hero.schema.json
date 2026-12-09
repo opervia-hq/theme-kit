@@ -1,0 +1,8 @@
+{
+  "name": "hero",
+  "variants": ["plain"],
+  "fields": {
+    "headline": { "type": "text", "default": "Bienvenue — café crème" },
+    "intro": { "type": "richtext", "default": "Plain text" }
+  }
+}

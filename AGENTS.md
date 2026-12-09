@@ -167,7 +167,7 @@ For each section: **site.json value → theme.json `defaults` → component sche
 
 Fluid is a template engine, not a sandbox; these limits are ours to set. Use `TemplateOptionsBuilder` and build options once (they are immutable and thread-safe; `FluidParser` is shared and thread-safe; `TemplateContext` is per render).
 
-1. **Encode all output** with `HtmlEncoder.Default`. A `<script>` in any data value renders escaped.
+1. **Encode all output** with `HtmlTextEncoder`: it escapes `<`, `>`, `&`, `"` and `'` and writes all other text as UTF-8 (open question 14). A `<script>` in any data value renders escaped.
 2. **Neutralize `raw`**: re-register the `raw` filter so it returns an encoded value. `richtext` and the `markdown` filter write only the Markdown subset's HTML (spec "Rich text", decision 0004); any filter on it gives encoded text again.
 3. **Limits**: `WithMaxRecursion(20)`, `WithMaxSteps(100_000)`, `WithMaxOutputSize(5_000_000)`, `WithMaxCollectionSize(10_000)`; template source ≤ 200 KB; per-render `TemplateContext.CancellationToken` deadline of 2 s. An infinite loop fails the render with a clear error, it never hangs the process.
 4. **File access**: `TemplateOptions.FileProvider` is an in-memory provider holding only this theme's `snippets/` and component templates. No disk paths, nothing outside the theme.

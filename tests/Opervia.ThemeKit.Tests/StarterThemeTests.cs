@@ -72,7 +72,7 @@ public class StarterThemeTests
 
         Assert.That(navs.Select(n => n.Groups[1].Value), Is.EqualTo(new[] { "bar", "stacked" }));
         Assert.That(Links(navs[0]), Is.EqualTo("Inventory=/ Offers=/#offers Contact=mailto:sales@example.com"), "site sections.main-nav");
-        Assert.That(Links(navs[1]), Is.EqualTo("Home=/ Call us=tel:&#x2B;15550100"), "theme defaults.footer-nav");
+        Assert.That(Links(navs[1]), Is.EqualTo("Home=/ Call us=tel:+15550100"), "theme defaults.footer-nav");
     }
 
     [Test]
