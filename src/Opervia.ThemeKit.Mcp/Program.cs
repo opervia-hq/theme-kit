@@ -1,4 +1,4 @@
-﻿using ModelContextProtocol.Server;
+using ModelContextProtocol.Server;
 using Opervia.ThemeKit.Format;
 using Opervia.ThemeKit.Mcp;
 
@@ -8,7 +8,7 @@ const string Usage = """
     usage: opervia-theme-mcp <theme-folder | package.optheme>
 
     A local MCP server (stdio) for one theme folder. Tools: validate_theme, render_layout,
-    explain_problem, describe_format, scaffold_component. Every path stays inside the folder.
+    explain_problem, describe_format, scaffold_component, scaffold_schema. Every path stays inside the folder.
     Given a .optheme package, the theme is read-only and checked exactly as packaged.
     """;
 

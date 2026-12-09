@@ -29,9 +29,14 @@ internal sealed record ExplainProblemResult(string Code, string Category, string
 
 internal sealed record ScaffoldComponentResult(IReadOnlyList<string> Created);
 
+/// <param name="Created">The schema's path, e.g. <c>data/properties.schema.json</c>.</param>
+/// <param name="Notes">What the inference couldn't settle, e.g. a field typed text because its values were mixed.</param>
+internal sealed record ScaffoldSchemaResult(string Created, IReadOnlyList<string> Notes);
+
 /// <summary>
-/// The five tools (AGENTS.md §8, slice 10). A thin front door: each tool calls the same Format and Rendering code as
-/// the CLI. The only logic here is mapping paths into <see cref="ThemeFolder"/> and results into plain records.
+/// The six tools (AGENTS.md §8, slice 10; <c>scaffold_schema</c> from decision 0006). A thin front door: each tool calls
+/// the same Format and Rendering code as the CLI. The only logic here is mapping paths into <see cref="ThemeFolder"/>
+/// and results into plain records.
 /// </summary>
 internal sealed class ThemeTools(ThemeFolder folder)
 {
@@ -166,6 +171,54 @@ internal sealed class ThemeTools(ThemeFolder folder)
         }
 
         return new ScaffoldComponentResult(files.Select(file => file.Path).ToList());
+    }
+
+    public ScaffoldSchemaResult ScaffoldSchema(
+        [Description("The data list, as layouts name it in data.source, e.g. properties.")] string list,
+        [Description("The sample data file to infer from, relative to the theme folder, e.g. data.json or dev/data.json.")] string sample)
+    {
+        if (folder.Package is not null)
+        {
+            throw new McpException("This server was started with a theme package, which is read-only: start it with the theme folder to add data schemas.");
+        }
+
+        if (!DataSchemaScaffold.IsValidListName(list))
+        {
+            throw new McpException($"\"{list}\" can't be scaffolded: use letters, digits, _ and -, starting with a letter or digit, at most {DataSchemaScaffold.MaxNameLength} characters.");
+        }
+
+        // Resolve both paths before reading anything, so a refused path never half-runs.
+        var dataFile = InputFile(sample, DataLoader.DefaultFileName, "sample")!;
+        var schemaPath = $"{DataSchemaFile.Folder}/{list}{DataSchemaFile.Suffix}";
+        var target = folder.Resolve(schemaPath, "data schema");
+        if (File.Exists(target) || Directory.Exists(target))
+        {
+            throw new McpException($"{schemaPath} already exists; scaffold_schema never overwrites.");
+        }
+
+        var loaded = DataLoader.Load(dataFile);
+        if (loaded.Data is null)
+        {
+            throw new McpException($"The sample data can't be read: {string.Join(" ", loaded.Problems)}");
+        }
+
+        DataSchemaScaffoldResult scaffold;
+        try
+        {
+            scaffold = DataSchemaScaffold.Infer(list, loaded.Data);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new McpException(ex.Message.Split(" (Parameter", 2)[0]);
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        using (var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write))
+        {
+            stream.Write(new UTF8Encoding(encoderShouldEmitUTF8Identifier: false).GetBytes(scaffold.File.Content));
+        }
+
+        return new ScaffoldSchemaResult(scaffold.File.Path, scaffold.Notes);
     }
 
     /// <summary>An explicit file must exist inside the theme folder; the default is used only when it exists.</summary>

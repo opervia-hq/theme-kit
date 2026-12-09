@@ -11,7 +11,7 @@ public class McpServerTests
     private static readonly string RepoRoot = typeof(McpServerTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .Single(a => a.Key == "RepoRoot").Value!;
 
-    private static readonly string[] ToolNames = ["validate_theme", "render_layout", "explain_problem", "describe_format", "scaffold_component"];
+    private static readonly string[] ToolNames = ["validate_theme", "render_layout", "explain_problem", "describe_format", "scaffold_component", "scaffold_schema"];
 
     private TempTheme folder = null!;
     private string theme = null!;
@@ -52,7 +52,7 @@ public class McpServerTests
     }
 
     [Test]
-    public async Task Lists_exactly_the_five_tools_with_descriptions_and_schemas()
+    public async Task Lists_exactly_the_six_tools_with_descriptions_and_schemas()
     {
         await using var server = await McpServerProcess.StartAsync(theme);
         var tools = (await server.RequestAsync("tools/list"))["tools"]!.AsArray().Select(t => t!.AsObject()).ToList();
@@ -67,10 +67,12 @@ public class McpServerTests
         }
 
         var readOnly = tools.Where(t => t["annotations"]!["readOnlyHint"]!.GetValue<bool>()).Select(t => t["name"]!.GetValue<string>());
-        Assert.That(readOnly, Is.EquivalentTo(ToolNames.Except(["scaffold_component"])));
+        Assert.That(readOnly, Is.EquivalentTo(ToolNames.Except(["scaffold_component", "scaffold_schema"])));
 
         var render = tools.Single(t => t["name"]!.GetValue<string>() == "render_layout");
         Assert.That(render["inputSchema"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()), Is.EqualTo(new[] { "layout" }));
+        var schema = tools.Single(t => t["name"]!.GetValue<string>() == "scaffold_schema");
+        Assert.That(schema["inputSchema"]!["required"]!.AsArray().Select(r => r!.GetValue<string>()), Is.EquivalentTo(new[] { "list", "sample" }));
     }
 
     [Test]
@@ -334,7 +336,9 @@ public class McpServerTests
             ("render_layout", new JsonObject { ["layout"] = "vehicle", ["key"] = "2024-example-suv" }),
             ("explain_problem", new JsonObject { ["code"] = "template.unsafe_url" }),
             ("scaffold_component", new JsonObject { ["name"] = "promo" }),
+            ("scaffold_schema", new JsonObject { ["list"] = "people", ["sample"] = "people.json" }),
         };
+        File.WriteAllText(Path.Combine(theme, "people.json"), """{ "people": [ { "name": "Ada", "born": "1815-12-10", "tags": null } ] }""");
 
         foreach (var (tool, arguments) in calls)
         {
@@ -585,6 +589,94 @@ public class McpServerTests
         {
             Directory.Delete(components);
         }
+    }
+
+    // scaffold_schema
+
+    [Test]
+    public async Task Scaffold_schema_creates_a_schema_that_validates_cleanly()
+    {
+        // The starter ships a schema for inventory; without it, the scaffolded one must cover every field its templates read.
+        File.Delete(Path.Combine(theme, "data", "inventory.schema.json"));
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = "inventory", ["sample"] = "data.json" }));
+
+        Assert.That(result["created"]!.GetValue<string>(), Is.EqualTo("data/inventory.schema.json"));
+        Assert.That(result["notes"]!.AsArray(), Is.Empty);
+        var schema = JsonNode.Parse(File.ReadAllText(Path.Combine(theme, "data", "inventory.schema.json")))!;
+        Assert.That(schema["fields"]!["price"]!["type"]!.GetValue<string>(), Is.EqualTo("number"));
+        Assert.That(schema["fields"]!["slug"]!["type"]!.GetValue<string>(), Is.EqualTo("text"));
+
+        var check = Structured(await server.CallToolAsync("validate_theme"));
+        Assert.That(check["problems"]!.AsArray(), Is.Empty, "no errors and no warnings, sample data included");
+    }
+
+    [Test]
+    public async Task Scaffold_schema_returns_notes_on_what_it_could_not_infer()
+    {
+        File.WriteAllText(Path.Combine(theme, "dev-sample.json"), """{ "people": [ { "name": "Ada", "age": 36 }, { "name": "Alan", "age": "41" } ] }""");
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = Structured(await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = "people", ["sample"] = "dev-sample.json" }));
+
+        Assert.That(result["notes"]!.AsArray().Select(n => n!.GetValue<string>()), Has.One.StartsWith("age: the sample mixes number and text"));
+    }
+
+    [Test]
+    public async Task Scaffold_schema_never_overwrites()
+    {
+        var existing = Path.Combine(theme, "data", "inventory.schema.json");
+        var before = File.ReadAllText(existing);
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = "inventory", ["sample"] = "data.json" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("already exists"));
+        Assert.That(File.ReadAllText(existing), Is.EqualTo(before));
+    }
+
+    [TestCase("../evil")]
+    [TestCase("..\\evil")]
+    [TestCase("a/b")]
+    [TestCase("")]
+    [TestCase("C:evil")]
+    [TestCase(".hidden")]
+    public async Task Scaffold_schema_refuses_list_names_that_are_not_plain_names(string list)
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = list, ["sample"] = "data.json" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("can't be scaffolded"));
+        Assert.That(Directory.EnumerateFileSystemEntries(folder.Root).Select(Path.GetFileName), Is.EquivalentTo(new[] { "theme", "outside.json" }), "nothing written next to the theme");
+        Assert.That(Directory.EnumerateFiles(Path.Combine(theme, "data")).Select(Path.GetFileName), Is.EqualTo(new[] { "inventory.schema.json" }));
+    }
+
+    [TestCase("../outside.json")]
+    [TestCase("ABSOLUTE")]
+    public async Task Scaffold_schema_refuses_a_sample_outside_the_theme_folder(string sample)
+    {
+        sample = sample == "ABSOLUTE" ? secret : sample;
+        await using var server = await McpServerProcess.StartAsync(theme);
+
+        var result = await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = "people", ["sample"] = sample });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("was refused"));
+        Assert.That(File.Exists(Path.Combine(theme, "data", "people.schema.json")), Is.False);
+    }
+
+    [Test]
+    public async Task Scaffold_schema_of_a_list_the_sample_does_not_have_names_its_lists()
+    {
+        await using var server = await McpServerProcess.StartAsync(theme);
+        var result = await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = "people", ["sample"] = "data.json" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(Text(result), Does.Contain("no list \"people\"").And.Contain("\"inventory\""));
+        Assert.That(File.Exists(Path.Combine(theme, "data", "people.schema.json")), Is.False);
     }
 
     // No network, no command execution

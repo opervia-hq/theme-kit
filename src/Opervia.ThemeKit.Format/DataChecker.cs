@@ -79,23 +79,7 @@ public static partial class DataChecker
 
     private static void CheckValue(List<Problem> problems, string file, string at, DataField field, JsonNode value)
     {
-        var why = field.Type switch
-        {
-            "text" => Text(value, field.MaxLength),
-            "markdown" => IsString(value, out _) ? null : $"a string of Markdown, found {Describe(value)}",
-            "number" => value.GetValueKind() == JsonValueKind.Number ? null : $"a number, found {Describe(value)}",
-            "boolean" => value.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? null : $"true or false, found {Describe(value)}",
-            "choice" => IsString(value, out var choice) && field.Options!.Contains(choice) ? null : $"one of {string.Join(", ", field.Options!.Select(o => $"\"{o}\""))}, found {Describe(value)}",
-            "link" => IsString(value, out var url) && UrlRules.IsSafe(url) ? null : $"a safe link (relative, or http, https, mailto or tel), found {Describe(value)}",
-            "image" => Image(value),
-            "color" => IsString(value, out var color) && TokenValues.IsWellFormed("color", color) ? null : $"a color (#rgb, #rrggbb or #rrggbbaa), found {Describe(value)}",
-            "date" => IsString(value, out var date) && IsDate(date) ? null : $"an ISO 8601 date or date-time, e.g. 2026-12-07, found {Describe(value)}",
-            "object" => value is JsonObject ? null : $"an object, found {Describe(value)}",
-            "list" => value is JsonArray ? null : $"a list, found {Describe(value)}",
-            _ => null, // An invalid schema is reported by validate; its fields aren't checked.
-        };
-
-        if (why is not null)
+        if (Mismatch(field, value) is { } why)
         {
             Add(problems, file, at, ProblemCodes.DataInvalidFieldType, $"Must be {why}.");
             return;
@@ -121,6 +105,27 @@ public static partial class DataChecker
             }
         }
     }
+
+    /// <summary>
+    /// Why <paramref name="value"/> doesn't fit <paramref name="field"/>'s own type (not its fields or items), as the end
+    /// of "Must be …"; null when it fits. Also used by <see cref="DataSchemaScaffold"/> to infer types by the same rules.
+    /// </summary>
+    internal static string? Mismatch(DataField field, JsonNode value) =>
+        field.Type switch
+        {
+            "text" => Text(value, field.MaxLength),
+            "markdown" => IsString(value, out _) ? null : $"a string of Markdown, found {Describe(value)}",
+            "number" => value.GetValueKind() == JsonValueKind.Number ? null : $"a number, found {Describe(value)}",
+            "boolean" => value.GetValueKind() is JsonValueKind.True or JsonValueKind.False ? null : $"true or false, found {Describe(value)}",
+            "choice" => IsString(value, out var choice) && field.Options!.Contains(choice) ? null : $"one of {string.Join(", ", field.Options!.Select(o => $"\"{o}\""))}, found {Describe(value)}",
+            "link" => IsString(value, out var url) && UrlRules.IsSafe(url) ? null : $"a safe link (relative, or http, https, mailto or tel), found {Describe(value)}",
+            "image" => Image(value),
+            "color" => IsString(value, out var color) && TokenValues.IsWellFormed("color", color) ? null : $"a color (#rgb, #rrggbb or #rrggbbaa), found {Describe(value)}",
+            "date" => IsString(value, out var date) && IsDate(date) ? null : $"an ISO 8601 date or date-time, e.g. 2026-12-07, found {Describe(value)}",
+            "object" => value is JsonObject ? null : $"an object, found {Describe(value)}",
+            "list" => value is JsonArray ? null : $"a list, found {Describe(value)}",
+            _ => null, // An invalid schema is reported by validate; its fields aren't checked.
+        };
 
     private static string? Text(JsonNode value, int? maxLength)
     {

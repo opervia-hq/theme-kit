@@ -7,7 +7,7 @@ using ModelContextProtocol.Server;
 
 namespace Opervia.ThemeKit.Mcp;
 
-/// <summary>The server's identity and its five tools, bound to one <see cref="ThemeFolder"/>.</summary>
+/// <summary>The server's identity and its six tools, bound to one <see cref="ThemeFolder"/>.</summary>
 internal static class ThemeServer
 {
     public const string Name = "opervia-theme";
@@ -41,12 +41,17 @@ internal static class ThemeServer
             "scaffold_component",
             "Create a new component: components/<name>/<name>.liquid and <name>.schema.json, with a headline and a link field. Never overwrites: fails if the component folder exists. Add it to a layout with {% section \"<name>\" %}.",
             readOnly: false));
+        collection.Add(Tool(
+            (Func<string, string, ScaffoldSchemaResult>)tools.ScaffoldSchema,
+            "scaffold_schema",
+            "Create data/<list>.schema.json from the records of list in a sample data file: each field's type is inferred from its values (text, date, number, boolean, image, object, list; mixed values are text). Nothing is marked required and no key is set. Never overwrites: fails if the schema exists. Returns the path and notes on what couldn't be inferred; review the file, then add required, key, maxLength, choice, link, color and markdown by hand, and run validate_theme.",
+            readOnly: false));
 
         return new McpServerOptions
         {
             ServerInfo = new Implementation { Name = Name, Version = Version() },
             ServerInstructions = folder.Package is { } package
-                ? $"Theme tools for one Opervia theme package (read-only): {package}. validate_theme and render_layout check and render it exactly as packaged; scaffold_component is refused. site and data paths are relative to the package's folder, {folder.Root}, and are read only when given."
+                ? $"Theme tools for one Opervia theme package (read-only): {package}. validate_theme and render_layout check and render it exactly as packaged; scaffold_component and scaffold_schema are refused. site and data paths are relative to the package's folder, {folder.Root}, and are read only when given."
                 : $"Theme authoring tools for one Opervia theme folder: {folder.Root}. Paths are relative to that folder; nothing outside it is read or written. Call describe_format first to learn the format, validate_theme after every change.",
             ToolCollection = collection,
         };

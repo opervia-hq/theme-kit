@@ -547,6 +547,23 @@ public class PackageReadTests
     }
 
     [Test]
+    public async Task Mcp_will_not_scaffold_a_schema_for_a_package()
+    {
+        using var temp = new TempTheme();
+        var package = WritePackage(temp, FixturePackage());
+        File.WriteAllText(Path.Combine(temp.Root, "sample.json"), """{ "people": [ { "name": "Ada" } ] }""");
+        var before = File.ReadAllBytes(package);
+        await using var server = await McpServerProcess.StartAsync(package);
+
+        var result = await server.CallToolAsync("scaffold_schema", new JsonObject { ["list"] = "people", ["sample"] = "sample.json" });
+
+        Assert.That(result["isError"]!.GetValue<bool>(), Is.True);
+        Assert.That(result["content"]![0]!["text"]!.GetValue<string>(), Does.Contain("read-only"));
+        Assert.That(File.ReadAllBytes(package), Is.EqualTo(before));
+        Assert.That(Directory.Exists(Path.Combine(temp.Root, "data")), Is.False);
+    }
+
+    [Test]
     public async Task Mcp_explains_the_package_codes()
     {
         using var temp = new TempTheme();

@@ -61,7 +61,7 @@ components/hero/hero.liquid:4: template.unsafe_url: warning: href="{{ fields.cta
 
 ### With an AI assistant (MCP)
 
-`opervia-theme-mcp <theme-folder>` gives an assistant five tools for that one folder: `validate_theme`, `render_layout`, `explain_problem`, `describe_format` and `scaffold_component`. It reads and writes only inside the folder, uses no network and runs no commands. See [MCP server](spec/theme-format.md#mcp-server).
+`opervia-theme-mcp <theme-folder>` gives an assistant six tools for that one folder: `validate_theme`, `render_layout`, `explain_problem`, `describe_format`, `scaffold_component` and `scaffold_schema`. It reads and writes only inside the folder, uses no network and runs no commands. See [MCP server](spec/theme-format.md#mcp-server).
 
 VS Code (`.vscode/mcp.json` in your workspace):
 
