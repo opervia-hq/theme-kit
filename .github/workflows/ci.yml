@@ -34,3 +34,23 @@ jobs:
 
       - name: Test
         run: dotnet test -c Release
+
+  # Pack the four packages, install both tools from them, then init, validate, package and validate the .optheme,
+  # and call validate_theme once over MCP: what a newcomer does first, with what we would publish.
+  package-smoke-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Smoke test
+        shell: pwsh
+        run: ./build/smoke-test.ps1 -Work "${{ runner.temp }}/smoke"
