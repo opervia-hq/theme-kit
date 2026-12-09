@@ -1,0 +1,17 @@
+---
+{ "data": { "source": "places", "mode": "list" } }
+---
+<!doctype html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <title>{{ site.brand.tagline }}</title>
+</head>
+<body>
+  {% section "hero" %}
+  <ul>
+    {% for record in records %}<li><a href="{{ record.link | safe_url }}" title="{{ record.name }}">{{ record.name }}</a> {{ record.note }}</li>
+    {% endfor %}
+  </ul>
+</body>
+</html>

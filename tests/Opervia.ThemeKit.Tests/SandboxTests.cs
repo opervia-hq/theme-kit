@@ -270,7 +270,7 @@ public class SandboxTests
     public async Task Safe_url_filter_keeps_safe_urls_and_drops_others(string url, string expected)
     {
         var html = await new EngineHarness().RenderHtmlAsync("<a href=\"{{ u | safe_url }}\">", new JsonObject { ["u"] = url });
-        Assert.That(html, Is.EqualTo($"<a href=\"{System.Text.Encodings.Web.HtmlEncoder.Default.Encode(expected)}\">"));
+        Assert.That(html, Is.EqualTo($"<a href=\"{HtmlTextEncoder.Instance.Encode(expected)}\">"));
     }
 
     // §6.3 Limits: each stops the render with its own problem code, never hangs.

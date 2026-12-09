@@ -1,0 +1,10 @@
+{
+  "name": "places",
+  "key": "slug",
+  "fields": {
+    "slug": { "type": "text", "required": true },
+    "name": { "type": "text" },
+    "note": { "type": "text" },
+    "link": { "type": "link" }
+  }
+}

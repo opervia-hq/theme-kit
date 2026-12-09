@@ -1,6 +1,6 @@
 # Opervia theme format, version 1
 
-> **Status: frozen.** Version 1 is complete and stable. A theme that is valid under this page stays valid, and renders the same HTML, in every later release of version 1. A change that would break that needs a new `formatVersion`. Additions that keep every valid theme valid and rendering the same may still come within version 1. Keys marked *accepted, not checked yet* are read and kept but not enforced; a later check on one of them is a warning, never an error. [Open questions](../docs/open-questions.md) tracks them.
+> **Status: frozen from the 1.0 release.** Version 1 was finalised when Theme Kit 1.0 was released, not before: decisions taken while it was unpublished could still change it. From that release on, a theme that is valid under this page stays valid, and renders the same HTML, in every later release of version 1. A change that would break that needs a new `formatVersion`. Additions that keep every valid theme valid and rendering the same may still come within version 1. Keys marked *accepted, not checked yet* are read and kept but not enforced; a later check on one of them is a warning, never an error. [Open questions](../docs/open-questions.md) tracks them.
 
 This file is the reference for a theme package, the site and data files it renders with, the tags and filters templates can use, the command line, and every problem code. [Conformance](#conformance) is its executable part.
 
@@ -431,7 +431,7 @@ A section without an id uses steps 2, 4 and 5. So a site value under the compone
 
 ### Output and limits
 
-All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. Filters, comparisons, `contains` and `size` see a captured value's visible text, with the entities decoded, so a filter gives the same result as on the raw value, and that result is encoded once. With `Tom & <b>Jerry</b>` captured as `c`, `{{ c | truncate: 9 }}` writes `Tom &amp; ...` (an entity is never cut) and `{{ c | strip_html }}` writes `Tom &amp; Jerry`. Markup written in the capture is text to a filter as well: `strip_html` removes it, and other filters write it as encoded text. The one exception is [rich text](#rich-text), which is written as the subset's HTML.
+All output is HTML-encoded. Data usually comes from an API the theme author doesn't control, so a `<script>` in any value renders as text. Encoding escapes exactly five characters, `<`, `>`, `&`, `"` and `'` (as `&lt;`, `&gt;`, `&amp;`, `&quot;` and `&#x27;`), in text and attribute values alike. Pages are UTF-8, and every other character (`é`, `नमस्ते`, `+`, an emoji) is written as itself. `raw` doesn't change this. Text captured with `{% capture %}` is encoded once, when it is captured, and not again when it is written out. Filters, comparisons, `contains` and `size` see a captured value's visible text, with the entities decoded, so a filter gives the same result as on the raw value, and that result is encoded once. With `Tom & <b>Jerry</b>` captured as `c`, `{{ c | truncate: 9 }}` writes `Tom &amp; ...` (an entity is never cut) and `{{ c | strip_html }}` writes `Tom &amp; Jerry`. Markup written in the capture is text to a filter as well: `strip_html` removes it, and other filters write it as encoded text. The one exception is [rich text](#rich-text), which is written as the subset's HTML.
 
 ### Rich text
 
@@ -450,7 +450,7 @@ A `richtext` field's value, and the result of the `markdown` filter, is Markdown
 - Everything else is written as encoded text, as it was typed: HTML (`<b>`, `<script>`), headings (`#`), quotes (`>`), code (`` ` ``, fences, indented lines, which lose their indent), rules (`---`), images (`![alt](url)`), autolinks (`<https://…>`) and tables.
 - Lists have one level. A list inside a list item is written as its lines of text, joined by `<br>`.
 - In a list whose items are separated by blank lines, each item's paragraphs get `<p>`; otherwise an item's text is written directly in the `<li>`.
-- Text is HTML-encoded, including quotes and every character outside ASCII (`é` is written `&#xE9;`). Markdown entities such as `&copy;` are decoded, then encoded again.
+- Text is HTML-encoded like all output: `<`, `>`, `&` and quotes are escaped, and every other character is written as itself (`é`, not `&#xE9;`). Markdown entities such as `&copy;` are decoded, then encoded again, so `&copy;` is written `©`.
 - Input nested too deeply to parse is written as encoded text.
 - In `list` fields, `richtext` item fields are converted too. Brand slots are not fields and are never rich text; use `markdown` on them if needed.
 
@@ -733,5 +733,6 @@ A case passes when the theme compiles, the render succeeds, the problems are exa
 | `numeric-key` | [Record keys](#record-keys): the requested key `42` finds a record whose key is the number `4.2e1`, not the string `"42.0"` before it, and the first match wins over a later `42`. |
 | `package` | The [package file](#package-file-optheme): a theme with every kind of file plus a README, `site.json`, `data.json`, `dev/` and a stray file in `layouts/`, packaged to a known SHA-256 (only the format's files, reproducible bytes) and rendered from the package. |
 | `captured-text` | Filters on `{% capture %}` output: `truncate`, `truncatewords`, `strip_html`, `upcase` and `append` work on the visible text of hostile, accented and entity-bearing values, never cut an entity, and encode their result once. |
+| `unicode-text` | UTF-8 output: Hindi, accented text and an emoji in data, a site brand value, a `text` field and a `richtext` field are written as characters, while hostile input in Devanagari (`<script>`, quotes, `</li>`, a `javascript:` link) is still escaped or dropped, in text and in attributes. |
 
 The suite runs with `dotnet test`. To add a case, add a folder; it is picked up automatically.

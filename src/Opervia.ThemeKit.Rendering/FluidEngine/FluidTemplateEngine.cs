@@ -89,7 +89,7 @@ internal sealed partial class FluidTemplateEngine : ITemplateEngine
 
         try
         {
-            return RenderResult.Success(await template.Parsed.RenderAsync(context, HtmlEncoder.Default, isolateContext: true));
+            return RenderResult.Success(await template.Parsed.RenderAsync(context, HtmlTextEncoder.Instance, isolateContext: true));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- Only HtmlTextEncoder: TextEncoder's abstract members take pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Opervia.ThemeKit.Format\Opervia.ThemeKit.Format.csproj" />
   </ItemGroup>

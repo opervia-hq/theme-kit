@@ -1,0 +1,7 @@
+{
+  "places": [
+    { "slug": "delhi", "name": "दिल्ली", "note": "Zürich & Málaga · São Paulo", "link": "/स्थान/दिल्ली" },
+    { "slug": "hostile", "name": "<script>alert(\"नमस्ते\")</script>", "note": "\"उद्धरण\" 'çà' </li><li>", "link": "javascript:alert('नमस्ते')" },
+    { "slug": "mixed", "name": "Crème brûlée & चाय", "note": "😀 emoji too", "link": "https://example.com/café?q=नमस्ते" }
+  ]
+}
