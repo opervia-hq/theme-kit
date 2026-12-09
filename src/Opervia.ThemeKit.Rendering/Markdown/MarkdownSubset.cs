@@ -20,7 +20,7 @@ namespace Opervia.ThemeKit.Rendering.Markdown;
 /// so only the tags it knows can appear. <see cref="IsAllowedOutput"/> then checks the result once more, and if anything
 /// else slipped through, the whole input is written as encoded text instead.
 /// </remarks>
-public static partial class MarkdownSubset
+internal static partial class MarkdownSubset
 {
     private static readonly MarkdownPipeline Pipeline = CreatePipeline();
 

@@ -7,7 +7,7 @@ namespace Opervia.ThemeKit.Format;
 /// <c>site.json</c>, data files, <c>dev/</c>) is included. Paths are relative to the theme root, use forward slashes,
 /// and are kept in ordinal order. This is exactly what a package holds.
 /// </summary>
-public sealed class ThemeFiles
+internal sealed class ThemeFiles
 {
     private readonly SortedDictionary<string, byte[]> files;
 
@@ -162,4 +162,4 @@ public sealed class ThemeFiles
 }
 
 /// <summary>Result of <see cref="ThemeFiles.FromFolder"/>: the files it could read and the links or names it refused.</summary>
-public sealed record ThemeFilesResult(ThemeFiles Files, IReadOnlyList<Problem> Problems);
+internal sealed record ThemeFilesResult(ThemeFiles Files, IReadOnlyList<Problem> Problems);

@@ -4,15 +4,15 @@ using System.Text.Json;
 namespace Opervia.ThemeKit.Format;
 
 /// <summary><c>package.json</c>'s description of a package, as read back.</summary>
-public sealed record ThemePackageInfo(int PackageVersion, string Name, string Version, int FormatVersion, string ThemeKit);
+internal sealed record ThemePackageInfo(int PackageVersion, string Name, string Version, int FormatVersion, string ThemeKit);
 
 /// <summary>
 /// Result of <see cref="ThemePackage.Read"/>. <see cref="Files"/> and <see cref="Info"/> are set only when the package
 /// has no problems: a package that breaks any rule is refused whole, never partly read.
 /// </summary>
-public sealed record ThemePackageReadResult(ThemeFiles? Files, ThemePackageInfo? Info, IReadOnlyList<Problem> Problems);
+internal sealed record ThemePackageReadResult(ThemeFiles? Files, ThemePackageInfo? Info, IReadOnlyList<Problem> Problems);
 
-public static partial class ThemePackage
+internal static partial class ThemePackage
 {
     /// <summary>Zip-bomb limit: a package may hold at most this many entries, <c>package.json</c> included.</summary>
     public const int MaxEntries = 10_000;

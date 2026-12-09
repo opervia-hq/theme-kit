@@ -5,7 +5,7 @@ namespace Opervia.ThemeKit.Format;
 /// contents). It reports only what it cannot read (missing manifest, invalid JSON, malformed front matter); semantic
 /// checks belong to the validator. Both sources go through the same code, so a package loads exactly as its folder did.
 /// </summary>
-public static class ThemeLoader
+internal static class ThemeLoader
 {
     public const string ManifestFileName = "theme.json";
 

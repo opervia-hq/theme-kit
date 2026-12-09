@@ -10,7 +10,7 @@ namespace Opervia.ThemeKit.Format;
 /// <param name="Name">The unknown name itself, e.g. <c>lable</c>.</param>
 /// <param name="List">For a name inside a list item, the list field's name; otherwise null.</param>
 /// <param name="Known">The names declared there: the component's fields, or the list item's.</param>
-public sealed record UnknownField(string Path, string Name, string? List, IReadOnlyCollection<string> Known)
+internal sealed record UnknownField(string Path, string Name, string? List, IReadOnlyCollection<string> Known)
 {
     /// <summary>
     /// The field names in <paramref name="fields"/> that <paramref name="schema"/> doesn't declare, and the item field

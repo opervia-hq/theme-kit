@@ -14,4 +14,11 @@
     <PackageReference Include="Markdig" Version="1.6.0" />
   </ItemGroup>
 
+  <!-- See the Format project: the rest of the API is internal to this repository. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Cli" />
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Mcp" />
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Tests" />
+  </ItemGroup>
+
 </Project>

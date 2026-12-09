@@ -5,7 +5,7 @@ namespace Opervia.ThemeKit.Format;
 /// one-line <c>Add</c> call so a check can be traced to its code and its test. Templates are checked
 /// by compiling them (<c>ThemeRenderer.Compile</c>): a full validation is load + validate + compile.
 /// </summary>
-public static class ThemeValidator
+internal static class ThemeValidator
 {
     private const string Manifest = ThemeLoader.ManifestFileName;
 

@@ -5,4 +5,13 @@
     <EmbeddedResource Include="..\..\spec\theme-format.md" LogicalName="theme-format.md" />
   </ItemGroup>
 
+  <!-- The public API is ThemeCheck, SiteLoader, SiteResolver, DataLoader, ThemeRenderer and their results; the rest is
+       internal, shared only with this repository's own front ends and tests. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Rendering" />
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Cli" />
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Mcp" />
+    <InternalsVisibleTo Include="Opervia.ThemeKit.Tests" />
+  </ItemGroup>
+
 </Project>

@@ -1,7 +1,7 @@
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>"Did you mean …?" for a name that isn't known: the one known name close enough to be a likely typo.</summary>
-public static class NameSuggestion
+internal static class NameSuggestion
 {
     /// <summary>
     /// The candidate nearest to <paramref name="name"/>: one that differs only in case, or else the single one within

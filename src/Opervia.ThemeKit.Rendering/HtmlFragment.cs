@@ -8,7 +8,7 @@ namespace Opervia.ThemeKit.Rendering;
 /// <see cref="JsonValue"/> holding one is written as is instead of being encoded; any filter applied to it gives ordinary,
 /// encoded text again (spec "Rich text"). Data read from JSON can never hold one.
 /// </summary>
-public sealed class HtmlFragment
+internal sealed class HtmlFragment
 {
     private HtmlFragment(string html) => Html = html;
 

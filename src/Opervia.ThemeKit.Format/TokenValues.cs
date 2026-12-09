@@ -6,7 +6,7 @@ namespace Opervia.ThemeKit.Format;
 /// Token names and values (spec §5.2). Values are written into a <c>&lt;style&gt;</c> element,
 /// so every rule is an allow-list: anything not matched is rejected (AGENTS.md §6.6).
 /// </summary>
-public static partial class TokenValues
+internal static partial class TokenValues
 {
     public static IReadOnlySet<string> Types { get; } = new HashSet<string>(StringComparer.Ordinal) { "color", "length", "font", "choice" };
 

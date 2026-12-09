@@ -4,7 +4,7 @@ namespace Opervia.ThemeKit.Format;
 /// <c>data/&lt;list&gt;.schema.json</c> (decision 0006): what a record in the data list <c>&lt;list&gt;</c> holds. Optional;
 /// a contract and a check, never a converter: schemas don't change what renders.
 /// </summary>
-public sealed record DataSchema
+internal sealed record DataSchema
 {
     /// <summary>Must equal the file name, e.g. <c>properties</c> for <c>data/properties.schema.json</c>.</summary>
     public string? Name { get; init; }
@@ -19,7 +19,7 @@ public sealed record DataSchema
 /// One field of a data record, e.g. <c>"price": { "type": "number" }</c> or
 /// <c>"address": { "type": "object", "fields": { … } }</c>.
 /// </summary>
-public sealed record DataField
+internal sealed record DataField
 {
     /// <summary>One of <see cref="DataSchemaFile.Types"/>; checked by the validator.</summary>
     public string? Type { get; init; }
@@ -42,7 +42,7 @@ public sealed record DataField
 /// <summary>A schema file as loaded: <see cref="Schema"/> is null when the file couldn't be read (already reported).</summary>
 /// <param name="List">The list name from the file name, e.g. <c>properties</c>.</param>
 /// <param name="Path">e.g. <c>data/properties.schema.json</c>.</param>
-public sealed record DataSchemaFile(string List, string Path, DataSchema? Schema)
+internal sealed record DataSchemaFile(string List, string Path, DataSchema? Schema)
 {
     public const string Folder = "data";
     public const string Suffix = ".schema.json";
