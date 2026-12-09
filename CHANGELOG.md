@@ -11,6 +11,8 @@ are 0.x. The theme format is versioned separately and is at version 1. See [RELE
 The first public release: theme format version 1, frozen from this release, with `opervia-theme` 1.0.0,
 `opervia-theme-mcp` 1.0.0, and `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 0.1.0. Requires .NET 10.
 
+- Package icon.
+
 ### Format (version 1)
 
 - **Theme package:** `theme.json`, `layouts/`, `components/<name>/` (a template and a schema), `snippets/`, `data/` and `assets/`. All JSON is strict: no comments, no trailing commas, no duplicate keys. Unknown properties are warnings.

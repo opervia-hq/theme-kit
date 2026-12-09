@@ -21,6 +21,7 @@
     <RepositoryUrl>https://github.com/opervia-hq/theme-kit</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
 
     <!-- Source Link (built into the .NET SDK): the repository URL and commit go into each package, and the PDBs point
          at the exact sources on GitHub. Symbols ship as .snupkg. -->
@@ -37,6 +38,11 @@
   <!-- Each package's README is the README.md in its project folder. -->
   <ItemGroup Condition="Exists('$(MSBuildProjectDirectory)/README.md')">
     <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+
+  <!-- The same icon for all four packages, at each package's root. -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)build/icon.png" Pack="true" PackagePath="\" Visible="false" />
   </ItemGroup>
 
 </Project>
