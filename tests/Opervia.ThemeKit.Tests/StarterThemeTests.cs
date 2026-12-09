@@ -19,7 +19,7 @@ public class StarterThemeTests
 
     private static async Task<RenderResult> RenderStarterAsync(string layout, string? key = null)
     {
-        var check = ThemeCheck.Run(Starter);
+        var check = ThemeCheck.Run(Starter, TestEngine.Instance);
         var site = SiteResolver.Resolve(check.Theme!, SiteLoader.Load(Path.Combine(Starter, "site.json")).Site!, sectionIds: check.Renderer!.SectionIds);
         Assert.That(site.Problems, Is.Empty, "the sample site.json should be valid for the starter");
         return await check.Renderer!.RenderAsync(layout, site.Site, DataLoader.Load(Path.Combine(Starter, "data.json")).Data!, key);
@@ -30,7 +30,7 @@ public class StarterThemeTests
     [Test]
     public void Starter_is_valid()
     {
-        Assert.That(ThemeCheck.Run(Starter).Problems, Is.Empty);
+        Assert.That(ThemeCheck.Run(Starter, TestEngine.Instance).Problems, Is.Empty);
     }
 
     [Test]
@@ -78,7 +78,7 @@ public class StarterThemeTests
     [Test]
     public async Task Starter_nav_without_site_values_uses_the_component_defaults_in_theme_json()
     {
-        var check = ThemeCheck.Run(Starter);
+        var check = ThemeCheck.Run(Starter, TestEngine.Instance);
         var site = SiteResolver.Resolve(check.Theme!, SiteLoader.Load(Path.Combine(Starter, "site.json")).Site! with { Sections = new Dictionary<string, SectionValues>() }, sectionIds: check.Renderer!.SectionIds);
         var html = (await check.Renderer!.RenderAsync("vehicle", site.Site, DataLoader.Load(Path.Combine(Starter, "data.json")).Data!, "2023-example-sedan")).Html!;
 
@@ -92,7 +92,7 @@ public class StarterThemeTests
     {
         // Every link and image URL the site can set, made unsafe. Refused values fall back to theme values or are left
         // out; either way no element may be written with an empty href or src.
-        var check = ThemeCheck.Run(Starter);
+        var check = ThemeCheck.Run(Starter, TestEngine.Instance);
         var siteFile = SiteLoader.Parse("""
             {
               "brand": { "logo": { "url": "javascript:alert(1)", "alt": "Example Motors", "width": 160, "height": 40 } },

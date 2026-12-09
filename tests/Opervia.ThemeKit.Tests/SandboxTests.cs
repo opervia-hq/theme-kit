@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using Opervia.ThemeKit.Format;
 using Opervia.ThemeKit.Rendering;
@@ -16,13 +15,15 @@ public class SandboxTests
 
     private static JsonObject Model(string json) => JsonNode.Parse(json)!.AsObject();
 
-    /// <summary>Renders and asserts it was stopped quickly with exactly one problem at the template's path.</summary>
+    /// <summary>
+    /// Renders and asserts it was stopped with exactly one problem at the template's path. The code says which limit
+    /// stopped it, without timing anything: every engine here has a deadline (30 s at most, <see cref="TestEngine"/>),
+    /// so a limit that didn't work would show up as <c>render.timeout</c>, never as a hang.
+    /// </summary>
     private static async Task<Problem> AssertStops(EngineHarness engine, string template, string expectedCode, JsonObject? model = null)
     {
-        var watch = Stopwatch.StartNew();
         var result = await Task.Run(() => engine.RenderAsync(template, model));
 
-        Assert.That(watch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(5)), "a stopped render must not hang");
         Assert.That(result.Html, Is.Null);
         Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", expectedCode) }));
         return result.Problems[0];
@@ -330,17 +331,29 @@ public class SandboxTests
     [Test]
     public void Rule3_template_source_over_200_KB_is_refused_at_compile()
     {
-        var result = TemplateEngine.Default.Compile(new TemplateSource("layouts/t.liquid", new string('x', 200 * 1024 + 1)));
+        var result = TestEngine.Instance.Compile(new TemplateSource("layouts/t.liquid", new string('x', 200 * 1024 + 1)));
 
         Assert.That(result.Template, Is.Null);
         Assert.That(result.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("layouts/t.liquid", ProblemCodes.TemplateTooLarge) }));
     }
 
     [Test]
+    public async Task Rule3_a_zero_deadline_stops_the_render_at_once()
+    {
+        var engine = new EngineHarness(TestEngine.Limits with { Timeout = TimeSpan.Zero });
+        await AssertStops(engine, "{% for i in (1..10) %}{{ i }}{% endfor %}", ProblemCodes.RenderTimeout);
+    }
+
+    [Test]
     public async Task Rule3_render_past_its_deadline_is_stopped()
     {
-        var engine = new EngineHarness(RenderLimits.Default with { Timeout = TimeSpan.Zero });
-        await AssertStops(engine, "{% for i in (1..10) %}{{ i }}{% endfor %}", ProblemCodes.RenderTimeout);
+        // About 10^12 loop steps with no step limit: no machine finishes that in 100 ms, so only the deadline can stop it.
+        var engine = new EngineHarness(TestEngine.Limits with { Timeout = TimeSpan.FromMilliseconds(100), MaxSteps = int.MaxValue });
+        const string template = "{% for i in (1..10000) %}{% for j in (1..10000) %}{% for k in (1..10000) %}{% endfor %}{% endfor %}{% endfor %}";
+
+        var problem = await AssertStops(engine, template, ProblemCodes.RenderTimeout);
+
+        Assert.That(problem.Message, Is.EqualTo("The render took longer than 0.1 s and was stopped."));
     }
 
     [Test]
@@ -469,7 +482,7 @@ public class SandboxTests
         var theme = harness.Load();
         var resolution = SiteResolver.Resolve(theme, SiteLoader.Parse("""{ "tokens": { "color.primary": "#fff;}<\/style><script>x" } }""").Site!);
 
-        var result = await ThemeRenderer.Compile(theme).Renderer!.RenderAsync("t", resolution.Site);
+        var result = await ThemeRenderer.Compile(theme, TestEngine.Instance).Renderer!.RenderAsync("t", resolution.Site);
 
         Assert.That(resolution.Problems.Single().Code, Is.EqualTo(ProblemCodes.SiteInvalidTokenValue));
         Assert.That(result.Html, Is.EqualTo("<style>:root{--color-primary:#C8102E;--density:comfortable;}</style>"));

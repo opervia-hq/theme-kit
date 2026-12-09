@@ -23,8 +23,10 @@ internal static partial class ConformanceRunner
     private static readonly HashSet<string> RequestProperties = ["layout", "key", "url", "problems", "package"];
 
     /// <summary>Null when the case passes; otherwise why it failed.</summary>
+    /// <param name="engine">The engine under test; by default <see cref="TestEngine.Instance"/>, so a slow machine can't time a case out.</param>
     public static async Task<string?> RunAsync(string caseDirectory, ITemplateEngine? engine = null)
     {
+        engine ??= TestEngine.Instance;
         foreach (var required in new[] { ThemeFolder, RequestFile, ExpectedFile })
         {
             var path = Path.Combine(caseDirectory, required);

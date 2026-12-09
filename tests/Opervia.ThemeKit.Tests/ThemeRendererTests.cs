@@ -17,7 +17,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness().With("layouts/home.liquid", "---\n{ \"data\": { \"source\": \"inventory\", \"mode\": \"list\" } }\n---\n<h1>ok</h1>\n{% if %}\n");
 
-        var result = ThemeRenderer.Compile(harness.Load());
+        var result = ThemeRenderer.Compile(harness.Load(), TestEngine.Instance);
 
         Assert.That(result.Renderer, Is.Null);
         var problem = result.Problems.Single();
@@ -76,7 +76,7 @@ public class ThemeRendererTests
             .With("layouts/home.liquid", "{% section 'hero', id: 'home-top' %}{% section 'hero', id: 'home-top' %}")
             .With("snippets/card.liquid", "{% section 'cta', id: 'card-cta', vehicle: record %}{% section 'cta' %}");
 
-        var compiled = ThemeRenderer.Compile(harness.Load());
+        var compiled = ThemeRenderer.Compile(harness.Load(), TestEngine.Instance);
 
         Assert.That(compiled.Problems, Is.Empty);
         Assert.That(compiled.Renderer!.SectionIds, Is.EquivalentTo(new Dictionary<string, string> { ["home-top"] = "hero", ["card-cta"] = "cta" }));
@@ -111,7 +111,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness().With("layouts/home.liquid", "{% section 'nope', id: 'top' %}");
 
-        var compiled = ThemeRenderer.Compile(harness.Load());
+        var compiled = ThemeRenderer.Compile(harness.Load(), TestEngine.Instance);
 
         Assert.That(Codes(compiled.Problems), Is.EqualTo(new[] { ("layouts/home.liquid:1", ProblemCodes.LayoutUnknownSection) }));
     }
@@ -204,7 +204,7 @@ public class ThemeRendererTests
             .WithLayout("{% section 'hero', id: 'home-top' %}");
         var theme = harness.Load();
 
-        var compiled = ThemeRenderer.Compile(theme);
+        var compiled = ThemeRenderer.Compile(theme, TestEngine.Instance);
 
         Assert.That(Codes(compiled.Problems), Is.EqualTo(new[] { ("theme.json", ProblemCodes.DefaultsUnknownField) }));
         Assert.That(compiled.Problems[0].Severity, Is.EqualTo(ProblemSeverity.Warning));
@@ -322,7 +322,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness().With("snippets/card.liquid", "<p>\n<a href=\"{{ record.link }}\">x</a></p>");
 
-        var result = ThemeRenderer.Compile(harness.Load());
+        var result = ThemeRenderer.Compile(harness.Load(), TestEngine.Instance);
 
         var warning = result.Problems.Single();
         Assert.That((warning.Path, warning.Code, warning.Severity), Is.EqualTo(("snippets/card.liquid:2", ProblemCodes.TemplateUnsafeUrl, ProblemSeverity.Warning)));
@@ -404,7 +404,7 @@ public class ThemeRendererTests
     {
         using var harness = new RenderHarness().With("snippets/card.liquid", "<a href=\"{{ record.link }}\" style=\"color: {{ record.color }}\">");
 
-        var check = ThemeCheck.Run(harness.Theme.Root);
+        var check = ThemeCheck.Run(harness.Theme.Root, TestEngine.Instance);
 
         Assert.That(check.Warnings.Select(p => p.Code), Is.EquivalentTo(new[] { ProblemCodes.TemplateUnsafeUrl, ProblemCodes.TemplateDataInStyle }));
         Assert.That((check.IsValid, check.Renderer is not null), Is.EqualTo((true, true)));
@@ -520,7 +520,7 @@ public class ThemeRendererTests
         var site = harness.Site();
         var interSite = harness.Site("""{ "tokens": { "font.heading": "Inter" } }""");
         File.Delete(Path.Combine(harness.Theme.Root, "assets", "fonts", "oswald-700.woff2"));
-        var compiled = ThemeRenderer.Compile(ThemeLoader.Load(harness.Theme.Root).Theme!);
+        var compiled = ThemeRenderer.Compile(ThemeLoader.Load(harness.Theme.Root).Theme!, TestEngine.Instance);
         Assert.That(compiled.Problems, Is.Empty, "compiling doesn't validate theme.json");
 
         var result = await compiled.Renderer!.RenderAsync("t", site, RenderHarness.Inventory());
@@ -539,7 +539,7 @@ public class ThemeRendererTests
             """);
         var theme = ThemeLoader.Load(harness.Theme.Root).Theme!;
         Assert.That(ThemeValidator.Validate(theme).Select(p => p.Code), Is.EqualTo(new[] { ProblemCodes.TokenInvalidFontOption }));
-        var compiled = ThemeRenderer.Compile(theme);
+        var compiled = ThemeRenderer.Compile(theme, TestEngine.Instance);
         var site = SiteResolver.Resolve(theme, SiteLoader.Parse("{}").Site!, sectionIds: compiled.Renderer!.SectionIds).Site;
 
         var result = await compiled.Renderer.RenderAsync("t", site, RenderHarness.Inventory());
@@ -692,7 +692,7 @@ public class ThemeRendererTests
     {
         var path = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fixtures", "basic-theme");
         var theme = ThemeLoader.Load(path).Theme!;
-        var renderer = ThemeRenderer.Compile(theme).Renderer!;
+        var renderer = ThemeRenderer.Compile(theme, TestEngine.Instance).Renderer!;
         var site = SiteResolver.Resolve(theme, SiteConfig.Empty).Site;
         var data = JsonNode.Parse("""{ "inventory": [ { "slug": "s", "year": 2024, "make": "Example", "model": "SUV", "price": 32990 } ] }""")!.AsObject();
 

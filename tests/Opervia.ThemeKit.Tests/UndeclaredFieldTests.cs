@@ -47,7 +47,7 @@ public class UndeclaredFieldTests
     {
         using var harness = Layout(RecordLayout, "{{ record.colour }}");
 
-        var check = ThemeCheck.Run(harness.Theme.Root);
+        var check = ThemeCheck.Run(harness.Theme.Root, TestEngine.Instance);
 
         Assert.That(check.Problems.Single().Severity, Is.EqualTo(ProblemSeverity.Warning));
         Assert.That((check.IsValid, check.Renderer is not null), Is.EqualTo((true, true)));
@@ -97,7 +97,7 @@ public class UndeclaredFieldTests
     {
         using var harness = Layout("---\n{ \"data\": { \"source\": \"other\", \"mode\": \"list\" } }\n---\n", "{{ records[0].colour }}");
 
-        var codes = ThemeCheck.Run(harness.Theme.Root).Problems.Select(p => p.Code);
+        var codes = ThemeCheck.Run(harness.Theme.Root, TestEngine.Instance).Problems.Select(p => p.Code);
 
         Assert.That(codes, Is.EqualTo(new[] { ProblemCodes.DataMissingSchema }));
     }
@@ -207,7 +207,7 @@ public class UndeclaredFieldTests
 
     // The analysis behind it (engine level).
 
-    private static readonly ITemplateEngine Engine = TemplateEngine.Default;
+    private static readonly ITemplateEngine Engine = TestEngine.Instance;
 
     private static TemplateAnalysis Analyze(string text) =>
         Engine.Analyze(Engine.Compile(new TemplateSource("layouts/t.liquid", text)).Template!);

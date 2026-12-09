@@ -10,7 +10,7 @@ namespace Opervia.ThemeKit.Tests;
 /// </summary>
 public class TemplateEngineTests
 {
-    private static ITemplateEngine Engine => TemplateEngine.Default;
+    private static ITemplateEngine Engine => TestEngine.Instance;
 
     private static ICompiledTemplate Compile(string text, int firstLine = 1) =>
         Engine.Compile(new TemplateSource("layouts/t.liquid", text, firstLine)).Template!;
@@ -341,7 +341,7 @@ public class TemplateEngineTests
     [Test]
     public void A_template_from_another_engine_instance_is_accepted_but_a_foreign_one_is_not()
     {
-        var template = TemplateEngine.Create().Compile(new TemplateSource("layouts/t.liquid", "{{ 1 }}")).Template!;
+        var template = TemplateEngine.Create(TestEngine.Limits).Compile(new TemplateSource("layouts/t.liquid", "{{ 1 }}")).Template!;
         var request = new TemplateRenderRequest(new ForeignTemplate(), new JsonObject(), new Dictionary<string, ICompiledTemplate>(), (_, _) => null, "");
 
         Assert.That(async () => (await Engine.RenderAsync(request with { Template = template })).Html, Is.EqualTo("1"));
