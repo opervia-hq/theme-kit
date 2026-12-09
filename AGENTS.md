@@ -11,7 +11,7 @@ Read this whole file before changing anything. If an instruction here conflicts 
 
 ## 1. What this repository is
 
-The **Opervia Theme Kit** is the open-source part of Opervia (MIT OR Apache-2.0). It lets a developer build a website theme in **HTML + Liquid**, validate it, and render it **locally for a single site** against a JSON file or their own API.
+The **Opervia Theme Kit** is the open-source part of Opervia (MIT OR Apache-2.0). It lets a developer build a website theme in **HTML + Liquid**, validate it, and render it **locally for a single site** against a JSON data file, whose lists the theme declares with data schemas (`data/<list>.schema.json`, decision 0006). The kit never fetches data; a host supplies data in the same shape.
 
 Opervia's hosted product (multi-site inheritance, impact preview, rollouts, tenancy, domains) is **closed source and lives elsewhere**. This repo must work on its own.
 
