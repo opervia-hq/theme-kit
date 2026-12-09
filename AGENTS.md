@@ -13,13 +13,13 @@ Read this whole file before changing anything. If an instruction here conflicts 
 
 The **Opervia Theme Kit** is the open-source part of Opervia (MIT OR Apache-2.0). It lets a developer build a website theme in **HTML + Liquid**, validate it, and render it **locally for a single site** against a JSON data file, whose lists the theme declares with data schemas (`data/<list>.schema.json`, decision 0006). The kit never fetches data; a host supplies data in the same shape.
 
-Opervia's hosted product (multi-site inheritance, impact preview, rollouts, tenancy, domains) is **closed source and lives elsewhere**. This repo must work on its own.
+Anything beyond one site at a time, and anything that hosts sites, is out of scope for this repository. This repo must work on its own.
 
 ## 2. Hard rules
 
-1. **Open-source boundary.** Never add code, docs or concepts for: groups, multi-site inheritance, overrides across sites, drift, impact analysis, rollouts, tenancy, domains, billing, OIDC, or any hosted/network MCP. Those are closed. This repo knows exactly one site at a time. The **only** MCP here is the local theme-authoring server of slice 10.
+1. **Scope: one site at a time.** Never add code, docs or concepts for managing more than one site (sharing, inheriting or overriding values across sites, comparing sites, rolling changes out to many sites), or for hosting: accounts, tenancy, domains, billing, sign-in, or any network service or network MCP. This repo knows exactly one site at a time. The **only** MCP here is the local theme-authoring server of slice 10.
 2. **No proprietary or third-party customer material.** No real company, dealer, agency or customer names, designs, content, URLs or API shapes. Sample data is generic ("Example Motors", `example.com`).
-3. **Never read from or copy files outside this folder** (no `../engine`, `../docs`, other repos).
+3. **Never read from or copy files outside this repository.**
 4. **Dependencies:** allowed now: `Fluid.Core` 3.0.0 (renderer), NUnit (tests), and the .NET 10 BCL; from slice 10, the official MCP C# SDK (`ModelContextProtocol`) in the MCP project only. Anything else needs a short justification in the pull request and an entry in `docs/decisions/`. Do not build in-house what a mature library does well.
 5. **Security first.** Templates come from developers but **data comes from untrusted APIs**. Every rule in §6 has a test before it is considered done.
 6. **Tests with every change.** `dotnet build` and `dotnet test` must pass with zero warnings treated as errors in `src/`.
@@ -51,7 +51,7 @@ theme-kit/
 ├── spec/
 │   ├── theme-format.md             # the public format specification (versioned)
 │   └── conformance/<case>/         # theme/, site.json, data.json, request.json, expected.html
-├── templates/starter/              # minimal theme copied by `opervia-theme init` (full example themes live in ../themes, not here)
+├── templates/starter/              # minimal theme copied by `opervia-theme init` (full example themes live in the separate themes repository, not here)
 └── docs/
     ├── decisions/                  # this repo's own decision records
     └── open-questions.md
@@ -131,7 +131,7 @@ theme-kit/
 
 - Front matter is optional, JSON only, between a first line `---` and the next `---` line.
 - `data.mode`: `list` (exposes `records`, capped at `pageSize`) or `record` (exposes `record`, looked up by `data.key`, e.g. `"slug"`).
-- **This replaces the `{% comment %} @data … %}` example in the product docs.** JSON front matter is the format.
+- JSON front matter is the only way a layout declares data; there is no comment-based form.
 
 ### 5.5 Custom tags and filters
 
@@ -212,4 +212,4 @@ Do not start slice N+1 while slice N has failing tests.
 - Builds, all tests pass, no new warnings
 - Public behaviour documented in `spec/theme-format.md` when the format changes
 - No real customer names or data anywhere
-- Nothing from §2.1's closed list crept in
+- Nothing outside §2.1's one-site scope crept in

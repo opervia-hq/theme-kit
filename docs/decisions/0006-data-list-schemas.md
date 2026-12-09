@@ -132,7 +132,7 @@ added for something that used to be valid is a warning.
 
 - A host can already set `site.url` through the public API: `SiteResolver.Resolve(…).Site with { Url = … }`, then
   `ThemeRenderer.RenderAsync`. That stays public when the API is reduced.
-- `ThemeCheck.Run` accepts a `.optheme` path (since slice 2), so a host checks a package the same way it checks a folder.
+- `ThemeCheck.Run` accepts a `.optheme` path, so a host checks a package the same way it checks a folder.
 
 ## Consequences
 
@@ -149,10 +149,10 @@ added for something that used to be valid is a warning.
   - `minimal`: a schema for the list its `page` layout reads.
 
   `realty`'s format request about relations stays open: schemas describe the embedded agent, they don't join lists.
-- Build order:
-  1. Slice 3 (spec and conformance for packages).
+- Order of work:
+  1. The package specification and conformance case (decision 0005).
   2. This decision.
-  3. The public API reduction, before slice 5, so 0.1.0 ships with the small surface. `RenderLimits`, already public,
+  3. The public API reduction, before the first release, so 0.1.0 ships with the small surface. `RenderLimits`, already public,
      stays public and is how a host sets the limits: `ThemeCheck.Run` takes it instead of an engine.
-  4. Slices 4–10. The themes add their schemas before themes CI (slice 9) packages them.
+  4. The checks, the `package` refusals and the conformance cases. The themes add their schemas before their CI packages them.
   5. `scaffold_schema` last.

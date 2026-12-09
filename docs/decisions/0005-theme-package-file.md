@@ -5,8 +5,8 @@
 
 ## Context
 
-ADR 0006 in the product docs lists a CLI `package` command. A package is how a validated theme leaves a developer's machine:
-it is the file the hosted product accepts. Its format is a public contract alongside `theme.json`, so it is fixed before the
+A CLI `package` command is planned. A package is how a validated theme leaves a developer's machine:
+it is the one file a host accepts. Its format is a public contract alongside `theme.json`, so it is fixed before the
 first public release.
 
 ## Decision
@@ -63,4 +63,4 @@ Prints the file path, its size and its SHA-256. Exit codes as `validate`: 0 writ
 
 - The spec gets a "Theme package" section; conformance gets a case that packages a theme and checks its expected SHA-256.
 - The MCP server needs no new tool for now; it can validate a `.optheme` path as a theme.
-- The hosted product accepts exactly this file (ADR 0006 rule 2: local and hosted must agree).
+- A host accepts exactly this file and checks it as the kit does, so a theme valid locally is valid wherever it is hosted.

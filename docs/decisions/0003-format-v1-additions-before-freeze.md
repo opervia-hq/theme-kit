@@ -6,7 +6,7 @@
 ## Context
 
 Building the first real theme (`automobile`, in the themes repository) exposed gaps in format v1 (`themes/docs/format-requests.md`).
-A format change after the freeze needs a version bump (`docs/build-order.md` rules), so every gap that changes what existing
+A format change after the freeze needs a new `formatVersion`, so every gap that changes what existing
 syntax means, or how components are designed, is settled now. Five are added to v1; two are checker fixes; the rest wait.
 
 ## Decision
@@ -67,7 +67,7 @@ syntax means, or how components are designed, is settled now. Five are added to 
   It is never read from `site.json`.
 - New filter `absolute_url`: a path starting with `/` becomes `site.url` + path; an already absolute safe URL is unchanged;
   an unsafe URL becomes `""`. With no `site.url`, paths are returned unchanged.
-- Where it comes from: the engine (the site's domain); CLI `render --url <origin>` (otherwise none); `dev` uses its own
+- Where it comes from: the host that serves the site (its domain); CLI `render --url <origin>` (otherwise none); `dev` uses its own
   `http://localhost:<port>`; MCP `render_layout` takes an optional `url`. A host value that isn't an `http`/`https` origin is
   `render.error`.
 
@@ -100,7 +100,7 @@ syntax means, or how components are designed, is settled now. Five are added to 
 
 | Request | Why later |
 |---|---|
-| Forms, lead delivery, query strings, filtering the listing | Hosting concerns; they belong to the engine. Static forms are valid v1 markup. |
+| Forms, lead delivery, query strings, filtering the listing | Hosting concerns; they belong to whatever serves the site. Static forms are valid v1 markup. |
 | Image field defaults resolved like `asset_url` | Additive; v1.1. |
 | Enforcing `guardrails.contrast` | Needs a definition of which token pairs to check (open question 33); v1.1. |
 
