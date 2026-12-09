@@ -327,6 +327,11 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
         if (tagStart > text.LastIndexOf('>'))
         {
             var tag = text[tagStart..];
+            if (UnquotedValueAttribute(tag) is { } unquoted)
+            {
+                return (OutputPlacement.UnquotedAttribute, unquoted);
+            }
+
             if (UrlAttributeStart().Match(tag) is { Success: true } url)
             {
                 return (OutputPlacement.UrlAttributeStart, url.Groups["name"].Value.ToLowerInvariant());
@@ -341,6 +346,64 @@ internal sealed partial class FluidTemplateAnalyzer : AstVisitor
         }
 
         return inStyleElement ? (OutputPlacement.StyleElement, null) : null;
+    }
+
+    /// <summary>
+    /// The attribute whose unquoted value an output after <paramref name="tag"/> (an unfinished tag, from its <c>&lt;</c>)
+    /// would be in: <c>&lt;p class=</c> or <c>&lt;p class=a</c>. Null when the output would be anywhere else in the tag,
+    /// including inside a quoted value. Follows HTML's attribute states: name, <c>=</c>, then a quoted or unquoted value,
+    /// which a space or <c>/</c> ends.
+    /// </summary>
+    private static string? UnquotedValueAttribute(string tag)
+    {
+        var i = 1;
+        while (i < tag.Length && !IsSpace(tag[i]) && tag[i] != '/')
+        {
+            i++; // The tag name.
+        }
+
+        var state = 'b'; // b: before a name, n: in a name, a: after a name, v: before a value, q: quoted value, u: unquoted value.
+        var quote = '\0';
+        var nameStart = 0;
+        var name = "";
+        for (; i < tag.Length; i++)
+        {
+            var c = tag[i];
+            switch (state)
+            {
+                case 'b' when !IsSpace(c) && c != '/':
+                    (state, nameStart) = ('n', i);
+                    break;
+                case 'n' when c == '=':
+                    (name, state) = (tag[nameStart..i], 'v');
+                    break;
+                case 'n' when IsSpace(c) || c == '/':
+                    (name, state) = (tag[nameStart..i], c == '/' ? 'b' : 'a');
+                    break;
+                case 'a' when c == '=':
+                    state = 'v';
+                    break;
+                case 'a' when !IsSpace(c):
+                    (state, nameStart) = (c == '/' ? 'b' : 'n', i);
+                    break;
+                case 'v' when c is '"' or '\'':
+                    (state, quote) = ('q', c);
+                    break;
+                case 'v' when !IsSpace(c):
+                    state = 'u';
+                    break;
+                case 'q' when c == quote:
+                    state = 'b';
+                    break;
+                case 'u' when IsSpace(c):
+                    state = 'b';
+                    break;
+            }
+        }
+
+        return state is 'v' or 'u' ? name.ToLowerInvariant() : null;
+
+        static bool IsSpace(char c) => c is ' ' or '\t' or '\n' or '\r' or '\f';
     }
 
     /// <summary>The member path up to the first dynamic part: <c>record[key].x</c> is <c>record</c>.</summary>

@@ -65,6 +65,7 @@ public static class ProblemCodes
     public const string TemplateParseError = "template.parse_error";
     public const string TemplateTooLarge = "template.too_large";
     public const string TemplateComponentRender = "template.component_render";
+    public const string TemplateUnquotedAttribute = "template.unquoted_attribute";
 
     // Warnings raised when a theme is compiled.
     public const string TemplateUnsafeUrl = "template.unsafe_url";

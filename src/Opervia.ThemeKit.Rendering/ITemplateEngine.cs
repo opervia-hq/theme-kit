@@ -97,6 +97,12 @@ public enum OutputPlacement
 
     /// <summary>Inside a <c>&lt;style&gt;</c> element.</summary>
     StyleElement,
+
+    /// <summary>
+    /// In an attribute value that isn't quoted: <c>class={{ x }}</c> or <c>class=a{{ x }}</c>. A space in the data would
+    /// start a new attribute, and no encoding prevents that.
+    /// </summary>
+    UnquotedAttribute,
 }
 
 /// <summary>An output in a special place.</summary>

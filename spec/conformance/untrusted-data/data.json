@@ -1,6 +1,6 @@
 {
   "inventory": [
-    { "make": "\"Quoted\" & 'single'", "model": "<script>alert(1)</script>", "website": "data:text/html,<script>alert(1)</script>" },
-    { "make": "Example", "model": "Sedan", "website": "https://example.com/dealer" }
+    { "make": "\"Quoted\" & 'single'", "model": "<script>alert(1)</script>", "website": "data:text/html,<script>alert(1)</script>", "trim": "a b onmouseover=alert(1)" },
+    { "make": "Example", "model": "Sedan", "website": "https://example.com/dealer", "trim": "LX" }
   ]
 }

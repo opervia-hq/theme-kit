@@ -12,6 +12,7 @@
   {% for record in records %}
     <article title="{{ record.make }}">
       <h2>{{ record.model }}</h2>
+      <p class="trim {{ record.trim }}" data-trim='{{ record.trim }}'>{{ record.trim }}</p>
       <p class="raw">{{ record.model | raw }}</p>
       <a href="{{ record.website | safe_url }}">Dealer site</a>
       {% capture label %}<b>{{ record.model }}</b>{% endcapture %}
