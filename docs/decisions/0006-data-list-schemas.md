@@ -152,7 +152,7 @@ added for something that used to be valid is a warning.
 - Build order:
   1. Slice 3 (spec and conformance for packages).
   2. This decision.
-  3. The public API reduction, before slice 5, so 0.1.0 ships with the small surface. It adds `RenderLimits` as a public
-     type holding the limits.
+  3. The public API reduction, before slice 5, so 0.1.0 ships with the small surface. `RenderLimits`, already public,
+     stays public and is how a host sets the limits: `ThemeCheck.Run` takes it instead of an engine.
   4. Slices 4–10. The themes add their schemas before themes CI (slice 9) packages them.
   5. `scaffold_schema` last.

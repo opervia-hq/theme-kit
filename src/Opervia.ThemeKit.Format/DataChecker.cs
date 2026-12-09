@@ -12,7 +12,7 @@ namespace Opervia.ThemeKit.Format;
 /// Paths are the data file's name, <c>#</c>, then the value's full path, e.g. <c>data.json#properties[2].price</c>.
 /// </para>
 /// </summary>
-public static partial class DataChecker
+internal static partial class DataChecker
 {
     /// <summary>The problems in <paramref name="data"/> against <paramref name="theme"/>'s schemas, in data order.</summary>
     /// <param name="fileName">The data file's name, e.g. <c>data.json</c>, used in paths.</param>

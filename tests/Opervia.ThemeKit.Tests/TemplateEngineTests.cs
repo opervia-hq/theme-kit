@@ -215,13 +215,14 @@ public class TemplateEngineTests
         Assert.That(AssignFiltersOf(template), Is.Null);
     }
 
-    [TestCase("<p style=\"color: {{ c }}\">", OutputPlacement.StyleAttribute, TestName = "Analyze_finds_data_in_styles(attribute)")]
-    [TestCase("<p STYLE='background: url({{ c }})'>", OutputPlacement.StyleAttribute, TestName = "Analyze_finds_data_in_styles(attribute, single quotes)")]
-    [TestCase("<style>\n  .a { color: {{ c }}; }\n</style>", OutputPlacement.StyleElement, TestName = "Analyze_finds_data_in_styles(element)")]
-    [TestCase("<style media=\"print\">.a{content:\"{{ c }}\"}</style>", OutputPlacement.StyleElement, TestName = "Analyze_finds_data_in_styles(element with attributes)")]
-    public void Analyze_finds_data_in_styles(string template, OutputPlacement placement)
+    [TestCase("<p style=\"color: {{ c }}\">", nameof(OutputPlacement.StyleAttribute), TestName = "Analyze_finds_data_in_styles(attribute)")]
+    [TestCase("<p STYLE='background: url({{ c }})'>", nameof(OutputPlacement.StyleAttribute), TestName = "Analyze_finds_data_in_styles(attribute, single quotes)")]
+    [TestCase("<style>\n  .a { color: {{ c }}; }\n</style>", nameof(OutputPlacement.StyleElement), TestName = "Analyze_finds_data_in_styles(element)")]
+    [TestCase("<style media=\"print\">.a{content:\"{{ c }}\"}</style>", nameof(OutputPlacement.StyleElement), TestName = "Analyze_finds_data_in_styles(element with attributes)")]
+    public void Analyze_finds_data_in_styles(string template, string placement)
     {
-        Assert.That(Placed(template).Single().Placement, Is.EqualTo(placement));
+        // By name: the placement type is internal, and a public test method can't take it.
+        Assert.That(Placed(template).Single().Placement, Is.EqualTo(Enum.Parse<OutputPlacement>(placement)));
     }
 
     [TestCase("<style>.a{}</style><p>{{ c }}</p>", TestName = "Analyze_ignores_outputs_outside_styles(after the style element)")]

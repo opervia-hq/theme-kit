@@ -8,7 +8,7 @@ namespace Opervia.ThemeKit.Format;
 /// (<c>/inventory</c>, <c>page?x=1</c>, <c>#top</c>, <c>//cdn.example.com/a</c>) or uses <c>http</c>, <c>https</c>,
 /// <c>mailto</c> or <c>tel</c>. Everything else, including <c>javascript:</c> and <c>data:</c>, is refused.
 /// </summary>
-public static partial class UrlRules
+internal static partial class UrlRules
 {
     private static readonly string[] AllowedSchemes = ["http", "https", "mailto", "tel"];
 

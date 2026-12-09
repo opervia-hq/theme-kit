@@ -7,13 +7,13 @@ namespace Opervia.ThemeKit.Format;
 /// <param name="Category">The heading the code is listed under, e.g. <c>Render</c>.</param>
 /// <param name="RaisedWhen">The spec's "Raised when" text, as Markdown.</param>
 /// <param name="Path">The spec's "Path" text: where the problem points.</param>
-public sealed record ProblemExplanation(string Code, string Category, ProblemSeverity Severity, string RaisedWhen, string Path);
+internal sealed record ProblemExplanation(string Code, string Category, ProblemSeverity Severity, string RaisedWhen, string Path);
 
 /// <summary>
 /// The format specification, <c>spec/theme-format.md</c>, embedded in this assembly at build time, so every front
 /// end serves the same text as the repository. The spec stays the single source: nothing here restates it.
 /// </summary>
-public static partial class FormatSpec
+internal static partial class FormatSpec
 {
     private const string ResourceName = "theme-format.md";
     private const string WarningMarker = "**Warning.** ";

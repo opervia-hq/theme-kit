@@ -5,13 +5,13 @@ using System.Text.RegularExpressions;
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>A file to create, with its path relative to the theme root (forward slashes).</summary>
-public sealed record ScaffoldFile(string Path, string Content);
+internal sealed record ScaffoldFile(string Path, string Content);
 
 /// <summary>
 /// The files for a new component: <c>components/&lt;name&gt;/&lt;name&gt;.liquid</c> and its schema. The result
 /// validates with no problems and no warnings. Writing the files is up to the caller.
 /// </summary>
-public static partial class ComponentScaffold
+internal static partial class ComponentScaffold
 {
     public const int MaxNameLength = 64;
 

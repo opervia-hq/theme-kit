@@ -11,7 +11,7 @@ namespace Opervia.ThemeKit.Rendering;
 /// feed and carriage return, and the noncharacters U+FFFE and U+FFFF: a NUL in data is never written into a page. The
 /// escapes are those <see cref="HtmlEncoder.Default"/> writes.
 /// </summary>
-public sealed class HtmlTextEncoder : TextEncoder
+internal sealed class HtmlTextEncoder : TextEncoder
 {
     public static HtmlTextEncoder Instance { get; } = new();
 

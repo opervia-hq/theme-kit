@@ -9,7 +9,7 @@ namespace Opervia.ThemeKit.Rendering;
 /// An engine applies the sandbox in AGENTS.md §6 itself: encoded output, neutral <c>raw</c>, the limits it was
 /// created with, and partials served only from <see cref="TemplateRenderRequest.Partials"/>.
 /// </summary>
-public interface ITemplateEngine
+internal interface ITemplateEngine
 {
     /// <summary>
     /// Parses one template. Problems: <c>template.parse_error</c> (path with the line in the file) and
@@ -32,16 +32,16 @@ public interface ITemplateEngine
 /// <summary>Template text to compile.</summary>
 /// <param name="Path">Path relative to the theme root, used in problems, e.g. <c>layouts/home.liquid</c>.</param>
 /// <param name="FirstLine">1-based line in the file where <paramref name="Text"/> starts (after front matter).</param>
-public sealed record TemplateSource(string Path, string Text, int FirstLine = 1);
+internal sealed record TemplateSource(string Path, string Text, int FirstLine = 1);
 
 /// <summary>A template compiled by an <see cref="ITemplateEngine"/>; only that engine can analyze or render it.</summary>
-public interface ICompiledTemplate
+internal interface ICompiledTemplate
 {
     /// <summary>The <see cref="TemplateSource.Path"/> it was compiled from.</summary>
     string Path { get; }
 }
 
-public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnlyList<Problem> Problems);
+internal sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnlyList<Problem> Problems);
 
 /// <summary>
 /// What a template uses, ignoring content inside <c>{% comment %}</c> and <c>{% raw %}</c>.
@@ -61,7 +61,7 @@ public sealed record TemplateCompileResult(ICompiledTemplate? Template, IReadOnl
 /// <c>{% capture %}</c> before it, or that loops over something other than a variable path, isn't listed.
 /// </param>
 /// <param name="UnknownFilters">Each use of a filter name the engine doesn't have, in source order.</param>
-public sealed record TemplateAnalysis(
+internal sealed record TemplateAnalysis(
     IReadOnlyList<SectionReference> Sections,
     IReadOnlyList<TemplateReference> Snippets,
     IReadOnlyList<string> Variables,
@@ -72,7 +72,7 @@ public sealed record TemplateAnalysis(
 /// <summary>A filter name the engine doesn't know, e.g. <c>saf_url</c>; such a filter does nothing.</summary>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
 /// <param name="Suggestion">The engine's filter with a close name, e.g. <c>safe_url</c>, or null.</param>
-public sealed record UnknownFilter(string Name, int? Line, string? Suggestion);
+internal sealed record UnknownFilter(string Name, int? Line, string? Suggestion);
 
 /// <summary>
 /// A variable path a template reads, e.g. <c>["record", "price"]</c> for <c>record.price</c>. Inside
@@ -80,14 +80,14 @@ public sealed record UnknownFilter(string Name, int? Line, string? Suggestion);
 /// item of a list, as does a number index (<c>records[0]</c>). A quoted index is a name: <c>record["price"]</c>.
 /// </summary>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
-public sealed record DataRead(IReadOnlyList<string> Path, int? Line)
+internal sealed record DataRead(IReadOnlyList<string> Path, int? Line)
 {
     /// <summary>One item of a list: a loop variable, or a number index.</summary>
     public const string Item = "[]";
 }
 
 /// <summary>Where in the HTML an output is written, judged from the template's literal text around it.</summary>
-public enum OutputPlacement
+internal enum OutputPlacement
 {
     /// <summary>At the very start of an <c>href</c> or <c>src</c> value: <c>href="{{ x }}"</c>, so it sets the URL's scheme.</summary>
     UrlAttributeStart,
@@ -116,7 +116,7 @@ public enum OutputPlacement
 /// distinct, <c>""</c> for an assign without filters. Null otherwise, including when the variable is also set by
 /// <c>capture</c>, a loop or a counter.
 /// </param>
-public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line, IReadOnlyList<string>? AssignFilters = null);
+internal sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, string? Variable, IReadOnlyList<string> Filters, int? Line, IReadOnlyList<string>? AssignFilters = null);
 
 /// <summary>A named reference in a template: a <c>{% render "name" %}</c>.</summary>
 /// <param name="Line">1-based line in the file, or null when the engine can't tell.</param>
@@ -124,7 +124,7 @@ public sealed record PlacedOutput(OutputPlacement Placement, string? Attribute, 
 /// The variables it passes whose values are variable paths (as in <see cref="DataRead"/>), by the name the snippet sees:
 /// <c>record: v</c>, <c>with v as car</c>, or <c>for records as car</c> (one item). Null when the engine can't tell.
 /// </param>
-public sealed record TemplateReference(string Name, int? Line, IReadOnlyDictionary<string, IReadOnlyList<string>>? Bindings = null);
+internal sealed record TemplateReference(string Name, int? Line, IReadOnlyDictionary<string, IReadOnlyList<string>>? Bindings = null);
 
 /// <summary>A <c>{% section "name", id: "home-latest", vehicle: v %}</c> tag.</summary>
 /// <param name="Name">The component name when it is written as a quoted string, or null when it is computed.</param>
@@ -135,7 +135,7 @@ public sealed record TemplateReference(string Name, int? Line, IReadOnlyDictiona
 /// The arguments whose values are variable paths (as in <see cref="DataRead"/>), by name, e.g. <c>vehicle</c> →
 /// <c>["records", "[]"]</c>. Null when the engine can't tell.
 /// </param>
-public sealed record SectionReference(string? Name, int? Line, IReadOnlyList<string> Arguments, string? Id = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? Bindings = null);
+internal sealed record SectionReference(string? Name, int? Line, IReadOnlyList<string> Arguments, string? Id = null, IReadOnlyDictionary<string, IReadOnlyList<string>>? Bindings = null);
 
 /// <summary>Everything one render needs. The engine reads nothing else.</summary>
 /// <param name="Model">The template's variables; untrusted data, only JSON (AGENTS.md §6.5).</param>
@@ -149,7 +149,7 @@ public sealed record SectionReference(string? Name, int? Line, IReadOnlyList<str
 /// The origin <c>absolute_url</c> puts before a path, e.g. <c>https://www.example.com</c>, already validated;
 /// null when there is none, and paths stay as they are.
 /// </param>
-public sealed record TemplateRenderRequest(
+internal sealed record TemplateRenderRequest(
     ICompiledTemplate Template,
     JsonObject Model,
     IReadOnlyDictionary<string, ICompiledTemplate> Partials,
@@ -163,7 +163,7 @@ public sealed record TemplateRenderRequest(
 /// <see cref="HtmlFragment"/> in <paramref name="Fields"/> is written without encoding; every other value is encoded.
 /// Engines read <paramref name="Fields"/> without copying or changing it, so the caller gives a fresh object per call.
 /// </summary>
-public sealed record SectionContent(ICompiledTemplate Template, string Variant, JsonObject Fields);
+internal sealed record SectionContent(ICompiledTemplate Template, string Variant, JsonObject Fields);
 
 /// <summary>Rendered HTML, or the problems that stopped the render.</summary>
 public sealed record RenderResult(string? Html, IReadOnlyList<Problem> Problems)

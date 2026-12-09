@@ -8,14 +8,14 @@ namespace Opervia.ThemeKit.Format;
 /// <param name="FrontMatter">Parsed front matter; empty when the layout has none.</param>
 /// <param name="Body">The Liquid template after the front matter.</param>
 /// <param name="BodyStartLine">1-based line in the file where <paramref name="Body"/> starts, for error positions.</param>
-public sealed record Layout(
+internal sealed record Layout(
     string Name,
     string Path,
     LayoutFrontMatter FrontMatter,
     string Body,
     int BodyStartLine);
 
-public sealed record LayoutFrontMatter
+internal sealed record LayoutFrontMatter
 {
     public static LayoutFrontMatter Empty { get; } = new();
 
@@ -23,7 +23,7 @@ public sealed record LayoutFrontMatter
 }
 
 /// <summary>e.g. <c>{ "source": "inventory", "mode": "list", "pageSize": 24 }</c>.</summary>
-public sealed record LayoutDataSource
+internal sealed record LayoutDataSource
 {
     public string? Source { get; init; }
     /// <summary><c>list</c> or <c>record</c>; checked by the validator.</summary>

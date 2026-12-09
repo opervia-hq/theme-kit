@@ -5,7 +5,7 @@ using Opervia.ThemeKit.Format;
 namespace Opervia.ThemeKit.Rendering;
 
 /// <summary>Result of <see cref="ThemeRenderer.Compile"/>. <see cref="Renderer"/> is null when there are problems.</summary>
-public sealed record RendererCompileResult(ThemeRenderer? Renderer, IReadOnlyList<Problem> Problems);
+internal sealed record RendererCompileResult(ThemeRenderer? Renderer, IReadOnlyList<Problem> Problems);
 
 /// <summary>
 /// Renders one theme's layouts against an already-resolved site (AGENTS.md §5.6). Knows the theme format, not the
@@ -15,16 +15,16 @@ public sealed record RendererCompileResult(ThemeRenderer? Renderer, IReadOnlyLis
 public sealed class ThemeRenderer
 {
     /// <summary>The filter that makes a URL safe (<see cref="UrlRules"/>); every engine must provide it.</summary>
-    public const string SafeUrlFilter = "safe_url";
+    internal const string SafeUrlFilter = "safe_url";
 
     /// <summary>The filter that turns an asset path into <c>/assets/…</c>; every engine must provide it.</summary>
-    public const string AssetUrlFilter = "asset_url";
+    internal const string AssetUrlFilter = "asset_url";
 
     /// <summary>The filter that puts the site's URL before a path; every engine must provide it.</summary>
-    public const string AbsoluteUrlFilter = "absolute_url";
+    internal const string AbsoluteUrlFilter = "absolute_url";
 
     /// <summary>The filter that renders a value with the Markdown subset; every engine must provide it.</summary>
-    public const string MarkdownFilter = "markdown";
+    internal const string MarkdownFilter = "markdown";
 
     /// <summary>Filters whose output can't choose a URL's scheme, so it may start an <c>href</c> or <c>src</c> value.</summary>
     private static readonly HashSet<string> UrlSafeFilters = new(StringComparer.Ordinal) { SafeUrlFilter, AssetUrlFilter, AbsoluteUrlFilter };
@@ -56,7 +56,7 @@ public sealed class ThemeRenderer
     /// <c>template.data_in_style</c>, <c>template.undeclared_field</c>, <c>template.unknown_filter</c>, and <c>defaults.unknown_field</c> for those section-id keys. <see cref="RendererCompileResult.Renderer"/> is null only when there are errors.
     /// Run after <see cref="ThemeValidator"/>: a full validation is load + validate + compile.
     /// </summary>
-    public static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
+    internal static RendererCompileResult Compile(Theme theme, ITemplateEngine? engine = null)
     {
         engine ??= TemplateEngine.Default;
         var problems = new List<Problem>();

@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Opervia.ThemeKit.Format;
 
 /// <summary><c>theme.json</c>: the theme's design contract (spec §5.2).</summary>
-public sealed record ThemeManifest
+internal sealed record ThemeManifest
 {
     public int? FormatVersion { get; init; }
     public string? Name { get; init; }
@@ -15,7 +15,7 @@ public sealed record ThemeManifest
 }
 
 /// <summary>A design token, e.g. <c>"color.primary": { "type": "color", "default": "#C8102E" }</c>.</summary>
-public sealed record TokenDefinition
+internal sealed record TokenDefinition
 {
     /// <summary><c>color</c>, <c>length</c>, <c>font</c> or <c>choice</c>; checked by the validator, not the loader.</summary>
     public string? Type { get; init; }
@@ -29,7 +29,7 @@ public sealed record TokenDefinition
 /// <c>{ "name": "Oswald", "fallback": "sans-serif", "files": [ { "path": "fonts/oswald-700.woff2", "weight": 700 } ] }</c>.
 /// </summary>
 [System.Text.Json.Serialization.JsonConverter(typeof(TokenOptionConverter))]
-public sealed record TokenOption
+internal sealed record TokenOption
 {
     /// <summary>The option's value: what the token's <c>default</c> and site values name.</summary>
     public string? Name { get; init; }
@@ -46,7 +46,7 @@ public sealed record TokenOption
 }
 
 /// <summary>A font file of a <see cref="TokenOption"/>, e.g. <c>{ "path": "fonts/oswald-700.woff2", "weight": 700, "style": "normal" }</c>.</summary>
-public sealed record FontFile
+internal sealed record FontFile
 {
     /// <summary>Relative to <c>assets/</c>, forward slashes.</summary>
     public string? Path { get; init; }
@@ -57,7 +57,7 @@ public sealed record FontFile
 }
 
 /// <summary>A brand slot, e.g. <c>"logo": { "type": "image", "required": true }</c>.</summary>
-public sealed record BrandFieldDefinition
+internal sealed record BrandFieldDefinition
 {
     public string? Type { get; init; }
     public bool Required { get; init; }
@@ -71,7 +71,7 @@ public sealed record SectionValues
     public IReadOnlyDictionary<string, JsonNode?> Fields { get; init; } = new Dictionary<string, JsonNode?>();
 }
 
-public sealed record Guardrails
+internal sealed record Guardrails
 {
     /// <summary>Contrast level, e.g. <c>AA</c>.</summary>
     public string? Contrast { get; init; }

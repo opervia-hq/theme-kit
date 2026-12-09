@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>A scaffolded file and what the caller should know about it, e.g. a field typed <c>text</c> because its values were mixed.</summary>
-public sealed record DataSchemaScaffoldResult(ScaffoldFile File, IReadOnlyList<string> Notes);
+internal sealed record DataSchemaScaffoldResult(ScaffoldFile File, IReadOnlyList<string> Notes);
 
 /// <summary>
 /// A first <c>data/&lt;list&gt;.schema.json</c> inferred from sample data (decision 0006, "MCP"). Nothing is marked
@@ -15,7 +15,7 @@ public sealed record DataSchemaScaffoldResult(ScaffoldFile File, IReadOnlyList<s
 /// object <c>object</c>; an array is <c>list</c> with an inferred <c>item</c>; mixed values are <c>text</c>; and nesting
 /// stops at the two-level limit, anything deeper being <c>text</c>. Writing the file is up to the caller.
 /// </summary>
-public static partial class DataSchemaScaffold
+internal static partial class DataSchemaScaffold
 {
     public const int MaxNameLength = 64;
 

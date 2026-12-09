@@ -5,7 +5,7 @@ namespace Opervia.ThemeKit.Format;
 /// <summary>
 /// The rules for <c>{% section "name", id: "…", arg: value %}</c>: what an id may be, and which argument names are reserved.
 /// </summary>
-public static partial class SectionPlacement
+internal static partial class SectionPlacement
 {
     /// <summary>The argument that names a placement.</summary>
     public const string IdArgument = "id";

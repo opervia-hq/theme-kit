@@ -3,12 +3,30 @@ using Opervia.ThemeKit.Format;
 namespace Opervia.ThemeKit.Rendering;
 
 /// <summary>
-/// Result of <see cref="ThemeCheck.Run(string, ITemplateEngine?)"/>. <see cref="Renderer"/> is set only when there are no
+/// Result of <see cref="ThemeCheck.Run(string, RenderLimits?)"/>. <see cref="Renderer"/> is set only when there are no
 /// errors (warnings are allowed); <see cref="Theme"/> is set whenever <c>theme.json</c> could be read.
 /// </summary>
-/// <param name="Files">For a package: its checked contents, e.g. to serve its assets. Null for a theme folder.</param>
-public sealed record ThemeCheckResult(Theme? Theme, ThemeRenderer? Renderer, IReadOnlyList<Problem> Problems, ThemeFiles? Files = null)
+public sealed record ThemeCheckResult
 {
+    internal ThemeCheckResult(Theme? theme, ThemeRenderer? renderer, IReadOnlyList<Problem> problems, ThemeFiles? files = null)
+    {
+        Theme = theme;
+        Renderer = renderer;
+        Problems = problems;
+        Files = files;
+    }
+
+    /// <summary>The theme, for <see cref="SiteResolver.Resolve"/>; null when <c>theme.json</c> couldn't be read.</summary>
+    public Theme? Theme { get; }
+
+    /// <summary>Renders the theme's layouts; null when the theme has errors.</summary>
+    public ThemeRenderer? Renderer { get; }
+
+    public IReadOnlyList<Problem> Problems { get; }
+
+    /// <summary>For a package: its checked contents, e.g. to serve its assets. Null for a theme folder.</summary>
+    internal ThemeFiles? Files { get; }
+
     /// <summary>No errors. Warnings don't make a theme invalid.</summary>
     public bool IsValid => !Problems.Any(p => p.IsError);
 
@@ -27,9 +45,14 @@ public static class ThemeCheck
     /// Checks a theme folder, or a package when <paramref name="themePath"/> ends in <c>.optheme</c> (decision 0005).
     /// A package is checked first as a package; if it is refused, those are the only problems, and nothing in it is loaded.
     /// </summary>
+    /// <param name="limits">The limits the returned renderer renders with; <see cref="RenderLimits.Default"/> when null.</param>
     /// <exception cref="DirectoryNotFoundException">The theme folder does not exist.</exception>
     /// <exception cref="FileNotFoundException">The package does not exist.</exception>
-    public static ThemeCheckResult Run(string themePath, ITemplateEngine? engine = null)
+    public static ThemeCheckResult Run(string themePath, RenderLimits? limits = null) =>
+        Run(themePath, limits is null ? TemplateEngine.Default : TemplateEngine.Create(limits));
+
+    /// <summary>As <see cref="Run(string, RenderLimits?)"/>, with a given engine.</summary>
+    internal static ThemeCheckResult Run(string themePath, ITemplateEngine engine)
     {
         if (ThemePackage.IsPackagePath(themePath) && !Directory.Exists(themePath))
         {
@@ -41,7 +64,7 @@ public static class ThemeCheck
     }
 
     /// <summary>Checks a theme held in memory, e.g. a package's contents.</summary>
-    public static ThemeCheckResult Run(ThemeFiles files, ITemplateEngine? engine = null) =>
+    internal static ThemeCheckResult Run(ThemeFiles files, ITemplateEngine? engine = null) =>
         Check(ThemeLoader.Load(files), engine, files);
 
     private static ThemeCheckResult Check(ThemeLoadResult loaded, ITemplateEngine? engine, ThemeFiles? files)

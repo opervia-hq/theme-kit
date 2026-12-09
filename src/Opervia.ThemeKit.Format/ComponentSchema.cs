@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 namespace Opervia.ThemeKit.Format;
 
 /// <summary><c>components/&lt;name&gt;/&lt;name&gt;.schema.json</c> (spec §5.3).</summary>
-public sealed record ComponentSchema
+internal sealed record ComponentSchema
 {
     public string? Name { get; init; }
     public IReadOnlyList<string> Variants { get; init; } = [];
@@ -11,7 +11,7 @@ public sealed record ComponentSchema
 }
 
 /// <summary>A component field, e.g. <c>"headline": { "type": "text", "maxLength": 70, "default": "Welcome" }</c>.</summary>
-public sealed record FieldDefinition
+internal sealed record FieldDefinition
 {
     /// <summary><c>text</c>, <c>richtext</c>, <c>number</c>, <c>boolean</c>, <c>choice</c>, <c>link</c>, <c>image</c>, <c>color</c> or <c>list</c>; checked by the validator.</summary>
     public string? Type { get; init; }
@@ -28,7 +28,7 @@ public sealed record FieldDefinition
 }
 
 /// <summary>A component folder: its template and schema, either of which may be missing.</summary>
-public sealed record Component(
+internal sealed record Component(
     string Name,
     string? TemplatePath,
     string? Template,
