@@ -1,0 +1,35 @@
+name: Format request
+description: Propose an addition to the theme format, such as a field type, tag, filter or check.
+labels: [format]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Theme format version 1 is frozen: a theme that is valid today must stay valid and render the same HTML. Additions that keep that promise are possible; an accepted request becomes a decision record, a conformance case and a specification change (see [CONTRIBUTING.md](https://github.com/opervia-hq/theme-kit/blob/main/CONTRIBUTING.md#changing-the-theme-format)).
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you're trying to do
+      description: The theme you're building and what you can't express today. A real use case helps more than a proposed syntax.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you'd add, with a short example of theme.json, a schema or a template.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Today's workaround
+      description: How you do it now, if at all.
+  - type: checkboxes
+    id: compatibility
+    attributes:
+      label: Compatibility
+      options:
+        - label: Every theme that is valid today would stay valid and render the same HTML.
+        - label: It doesn't depend on more than one site, hosting, or a network service.

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/opervia-hq/theme-kit/security/advisories/new
+    about: Please report security problems privately, not as an issue.
+  - name: Theme format specification
+    url: https://github.com/opervia-hq/theme-kit/blob/main/spec/theme-format.md
+    about: Every key, tag, filter and problem code.
