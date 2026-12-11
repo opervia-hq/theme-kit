@@ -6,6 +6,10 @@ are 0.x. The theme format is versioned separately and is at version 1. See [RELE
 
 ## [Unreleased]
 
+### Libraries
+
+- The `Opervia.ThemeKit.Rendering` README's host examples check `check.Theme` and `check.Renderer` for null and print `check.Problems` before using them, instead of `check.Theme!`.
+
 ## [1.0.1] - 2026-12-11
 
 `opervia-theme` and `opervia-theme-mcp` 1.0.1, `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 0.2.0. The
