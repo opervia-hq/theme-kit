@@ -83,7 +83,8 @@ public static class ThemeCheck
     /// <see cref="Run(string, RenderLimits?)"/> checks a <c>.optheme</c> file: first as a package, and if it is refused,
     /// those are the only problems and nothing in it is loaded. The stream is read to its end and not disposed.
     /// </summary>
-    /// <param name="package">The package's bytes. A stream that can't seek is copied into memory first.</param>
+    /// <param name="package">The package's bytes. A stream that can't seek is copied into memory first, but only up to
+    /// the largest package file (about 60 MB); a longer one is refused as <c>package.too_large</c> without reading the rest.</param>
     /// <param name="packageName">The package's name, the path of problems about the archive as a whole, e.g. <c>automobile-0.1.0.optheme</c>.</param>
     /// <param name="limits">The limits the returned renderer renders with; <see cref="RenderLimits.Default"/> when null.</param>
     public static ThemeCheckResult Run(Stream package, string packageName, RenderLimits? limits = null)
@@ -105,18 +106,8 @@ public static class ThemeCheck
     }
 
     /// <summary>As <see cref="Run(Stream, string, RenderLimits?)"/>, with a given engine.</summary>
-    internal static ThemeCheckResult Run(Stream package, string packageName, ITemplateEngine engine)
-    {
-        if (package.CanSeek)
-        {
-            return Checked(ThemePackage.Read(package, packageName), engine);
-        }
-
-        using var copy = new MemoryStream();
-        package.CopyTo(copy);
-        copy.Position = 0;
-        return Checked(ThemePackage.Read(copy, packageName), engine);
-    }
+    internal static ThemeCheckResult Run(Stream package, string packageName, ITemplateEngine engine) =>
+        Checked(ThemePackage.Read(package, packageName), engine);
 
     /// <summary>Checks a theme held in memory, e.g. a package's contents.</summary>
     internal static ThemeCheckResult Run(ThemeFiles files, ITemplateEngine? engine = null) =>

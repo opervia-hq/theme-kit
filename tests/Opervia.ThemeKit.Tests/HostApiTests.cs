@@ -46,6 +46,37 @@ public class HostApiTests
     }
 
     [Test]
+    public void A_stream_that_cannot_seek_and_is_too_large_is_refused_without_reading_it_all()
+    {
+        // Throws once read past twice the limit: buffering the whole stream would fail the test.
+        using var stream = new GeneratedStream(failAfter: 2 * ThemePackage.MaxFileBytes);
+
+        var check = ThemeCheck.Run(stream, "huge.optheme");
+
+        Assert.That(check.Theme, Is.Null);
+        Assert.That(check.Problems.Select(p => (p.Path, p.Code)), Is.EqualTo(new[] { ("huge.optheme", ProblemCodes.PackageTooLarge) }));
+        Assert.That(stream.BytesRead, Is.EqualTo(ThemePackage.MaxFileBytes + 1));
+    }
+
+    [Test]
+    public void A_stream_that_cannot_seek_is_refused_as_a_seekable_one_of_the_same_size()
+    {
+        var tooLarge = new byte[ThemePackage.MaxFileBytes + 1];
+        var atLimit = tooLarge.AsMemory(0, (int)ThemePackage.MaxFileBytes).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Codes(new MemoryStream(tooLarge)), Is.EqualTo(new[] { ProblemCodes.PackageTooLarge }));
+            Assert.That(Codes(new ForwardOnlyStream(tooLarge)), Is.EqualTo(new[] { ProblemCodes.PackageTooLarge }));
+
+            // At the limit, both are read as a zip; zeros aren't one, so both are refused the same other way.
+            Assert.That(Codes(new ForwardOnlyStream(atLimit)), Is.EqualTo(Codes(new MemoryStream(atLimit))).And.Not.Contain(ProblemCodes.PackageTooLarge));
+        });
+
+        static string[] Codes(Stream stream) => ThemeCheck.Run(stream, "p.optheme").Problems.Select(p => p.Code).ToArray();
+    }
+
+    [Test]
     public void A_tampered_package_from_a_stream_is_refused_with_only_its_package_problems()
     {
         var tampered = Rezip(FixturePackage(), "theme.json", data => Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(data).Replace("basic", "basik")));
@@ -251,6 +282,35 @@ public class HostApiTests
 
         Assert.That(problems.Select(p => p.Code), Is.EquivalentTo(new[] { ProblemCodes.DataMissingField, ProblemCodes.DataInvalidFieldType }));
         Assert.That(problems.Select(p => p.Path), Has.All.StartWith("snapshot-1.json"));
+    }
+
+    /// <summary>An endless forward-only stream of zeros that throws once more than <c>failAfter</c> bytes are read.</summary>
+    private sealed class GeneratedStream(long failAfter) : Stream
+    {
+        public long BytesRead { get; private set; }
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (BytesRead + count > failAfter)
+            {
+                throw new InvalidOperationException($"Read past {failAfter:N0} bytes: the stream was buffered whole.");
+            }
+
+            Array.Clear(buffer, offset, count);
+            BytesRead += count;
+            return count;
+        }
+
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     /// <summary>A stream that can only be read forwards, like a network response.</summary>

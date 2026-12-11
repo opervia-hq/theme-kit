@@ -48,6 +48,12 @@ internal static partial class ThemePackage
     /// <summary>Zip-bomb limit: a package's entries may add up to at most this many bytes, uncompressed (50 MB).</summary>
     public const long MaxBytes = 50_000_000;
 
+    /// <summary>
+    /// The largest package file read at all: <see cref="MaxBytes"/> of files plus up to 1 KB of zip headers per entry.
+    /// A file over this is refused before anything in it is parsed.
+    /// </summary>
+    public const long MaxFileBytes = MaxBytes + MaxEntries * 1024L;
+
     /// <summary>Whether <paramref name="path"/> names a package rather than a theme folder: it ends in <c>.optheme</c>.</summary>
     public static bool IsPackagePath(string? path) =>
         path is not null && path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
@@ -76,18 +82,24 @@ internal static partial class ThemePackage
     /// <see cref="MaxBytes"/> uncompressed (<see cref="ProblemCodes.PackageTooLarge"/>). Problems with the archive itself
     /// (not a zip, far too big) have <paramref name="packageName"/> as their path.
     /// </summary>
-    /// <param name="stream">The package's bytes; must be seekable.</param>
+    /// <param name="stream">The package's bytes. A stream that can't seek is copied into memory first, but never more
+    /// than <see cref="MaxFileBytes"/> plus one byte: a longer one is refused without reading the rest.</param>
     /// <param name="packageName">The package's file name, for problems about the archive as a whole.</param>
     public static ThemePackageReadResult Read(Stream stream, string packageName = "package" + Extension)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanSeek)
+        {
+            return ReadUnseekable(stream, packageName);
+        }
+
         var problems = new List<Problem>();
 
         // Entry count and declared sizes are checked before any entry is decompressed; actual sizes while reading.
         // An archive far bigger than the limits allow is refused before its central directory is even parsed.
-        if (stream.Length > MaxBytes + MaxEntries * 1024L)
+        if (stream.Length > MaxFileBytes)
         {
-            return Refused(new Problem(packageName, ProblemCodes.PackageTooLarge, $"The file is {stream.Length:N0} bytes; a package holds at most {MaxBytes:N0} bytes of files."));
+            return TooLargeFile(packageName, $"{stream.Length:N0} bytes");
         }
 
         ZipArchive zip;
@@ -224,6 +236,32 @@ internal static partial class ThemePackage
     }
 
     private static ThemePackageReadResult Refused(params Problem[] problems) => new(null, null, problems);
+
+    private static ThemePackageReadResult TooLargeFile(string packageName, string size) =>
+        Refused(new Problem(packageName, ProblemCodes.PackageTooLarge, $"The file is {size}; a package holds at most {MaxBytes:N0} bytes of files."));
+
+    /// <summary>
+    /// Copies a stream that can't seek into memory, up to <see cref="MaxFileBytes"/> plus one byte, then reads it as any
+    /// package. One byte more than the limit refuses it at once, as <see cref="Read"/> refuses a seekable one, and the
+    /// rest of the stream is never read.
+    /// </summary>
+    private static ThemePackageReadResult ReadUnseekable(Stream stream, string packageName)
+    {
+        using var copy = new MemoryStream();
+        var buffer = new byte[81_920];
+        int read;
+        while ((read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, MaxFileBytes + 1 - copy.Length))) > 0)
+        {
+            copy.Write(buffer, 0, read);
+            if (copy.Length > MaxFileBytes)
+            {
+                return TooLargeFile(packageName, $"more than {MaxFileBytes:N0} bytes");
+            }
+        }
+
+        copy.Position = 0;
+        return Read(copy, packageName);
+    }
 
     /// <summary>The entry's bytes, read no further than its declared size; null (and a problem) if it can't be read.</summary>
     private static byte[]? ReadEntry(ZipArchiveEntry entry, List<Problem> problems)
