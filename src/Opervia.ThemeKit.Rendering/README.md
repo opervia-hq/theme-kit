@@ -23,6 +23,18 @@ var page = await renderer.RenderAsync("home", resolved.Site, data);
 Console.WriteLine(page.Html ?? string.Join('\n', page.Problems));
 ```
 
+A host that keeps packages in its own storage checks one from a stream, and serves the theme's routes and assets as
+`opervia-theme dev` does:
+
+```csharp
+await using var stream = OpenPackage();                 // any stream: a file, a blob, a request body
+var check = ThemeCheck.Run(stream, "my-theme-1.0.0.optheme");
+var info = check.Package;                               // name, version, format version, from package.json
+
+var request = ThemeRoutes.Match("/vehicle/2024-example-suv", check.Theme!);
+// request.Kind: Page (Layout, Key), Asset (AssetPath: use check.FindAsset) or NotFound (Message)
+```
+
 **Version 0.x:** the library API may change between minor versions until 1.0. The theme format itself is frozen at
 version 1, and the `opervia-theme` CLI and MCP server are stable across 1.x.
 

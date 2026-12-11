@@ -73,7 +73,7 @@ internal sealed class CliArguments
         {
             1 => Positionals[0],
             0 => throw new UsageException($"'{Command}' needs {what}"),
-            _ => throw new UsageException($"'{Command}' takes one {what}, got {Positionals.Count}: {string.Join(' ', Positionals)}"),
+            _ => throw new UsageException($"'{Command}' takes only {what}, got {Positionals.Count}: {string.Join(' ', Positionals)}"),
         };
     }
 }

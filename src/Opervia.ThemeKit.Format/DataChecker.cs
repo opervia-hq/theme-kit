@@ -11,10 +11,20 @@ namespace Opervia.ThemeKit.Format;
 /// <para>
 /// Paths are the data file's name, <c>#</c>, then the value's full path, e.g. <c>data.json#properties[2].price</c>.
 /// </para>
+/// <para>
+/// The CLI, the dev server and the MCP server run this on the data they read; a host runs it on the data it supplies.
+/// </para>
 /// </summary>
-internal static partial class DataChecker
+public static partial class DataChecker
 {
-    /// <summary>The problems in <paramref name="data"/> against <paramref name="theme"/>'s schemas, in data order.</summary>
+    /// <summary>
+    /// The problems in <paramref name="data"/> against <paramref name="theme"/>'s schemas, in data order: every one a
+    /// warning (<see cref="ProblemCodes.DataMissingField"/>, <see cref="ProblemCodes.DataInvalidFieldType"/>,
+    /// <see cref="ProblemCodes.DataUnknownField"/>). A list with no schema, or a schema whose list the data doesn't have,
+    /// isn't checked.
+    /// </summary>
+    /// <param name="theme">The theme, from <c>ThemeCheck.Run</c>.</param>
+    /// <param name="data">The data, e.g. from <see cref="DataLoader.Parse"/>.</param>
     /// <param name="fileName">The data file's name, e.g. <c>data.json</c>, used in paths.</param>
     public static IReadOnlyList<Problem> Check(Theme theme, JsonObject data, string fileName = DataLoader.DefaultFileName)
     {

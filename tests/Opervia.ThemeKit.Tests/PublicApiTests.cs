@@ -7,18 +7,21 @@ namespace Opervia.ThemeKit.Tests;
 /// <summary>
 /// The public API is small on purpose: <see cref="ThemeCheck.Run(string, RenderLimits?)"/>, <see cref="SiteLoader"/>,
 /// <see cref="SiteResolver.Resolve"/>, <see cref="DataLoader"/>, <see cref="ThemeRenderer.RenderAsync"/>, their result
-/// types, <see cref="Problem"/>, <see cref="ProblemSeverity"/>, <see cref="ProblemCodes"/> and <see cref="RenderLimits"/>.
+/// types, <see cref="Problem"/>, <see cref="ProblemSeverity"/>, <see cref="ProblemCodes"/> and <see cref="RenderLimits"/>;
+/// and for hosts (decision 0007) <see cref="ThemeCheck.Run(Stream, string, RenderLimits?)"/>,
+/// <see cref="ThemePackageInfo"/>, <see cref="ThemeAsset"/>, <see cref="ThemeRoutes"/> and <see cref="DataChecker"/>.
 /// Everything else is internal, shared with the CLI, the MCP server and these tests only.
 /// </summary>
 public class PublicApiTests
 {
     private static readonly string[] FormatTypes =
     [
-        nameof(DataLoader), nameof(DataLoadResult),
+        nameof(DataChecker), nameof(DataLoader), nameof(DataLoadResult),
         nameof(Problem), nameof(ProblemCodes), nameof(ProblemSeverity),
         nameof(ResolvedSection), nameof(ResolvedSite), nameof(SiteResolution), nameof(SiteResolver),
         nameof(SectionValues), nameof(SiteConfig), nameof(SiteLoader), nameof(SiteLoadResult),
-        nameof(Theme),
+        nameof(Theme), nameof(ThemeAsset), nameof(ThemePackageInfo),
+        nameof(ThemeRequest), nameof(ThemeRequestKind), nameof(ThemeRoutes),
     ];
 
     private static readonly string[] RenderingTypes =
@@ -63,8 +66,20 @@ public class PublicApiTests
     {
         var run = typeof(ThemeCheck).GetMethods(BindingFlags.Public | BindingFlags.Static).Where(m => m.Name == nameof(ThemeCheck.Run)).ToList();
 
-        Assert.That(run, Has.Count.EqualTo(1));
-        Assert.That(run[0].GetParameters().Select(p => p.ParameterType), Is.EqualTo(new[] { typeof(string), typeof(RenderLimits) }));
+        Assert.That(run.Select(m => m.GetParameters().Select(p => p.ParameterType).ToArray()), Is.EquivalentTo(new[]
+        {
+            new[] { typeof(string), typeof(RenderLimits) },
+            new[] { typeof(Stream), typeof(string), typeof(RenderLimits) },
+        }));
+    }
+
+    [Test]
+    public void Host_types_have_no_public_constructors()
+    {
+        // Only the kit makes them, so what's inside may grow without breaking a host.
+        Type[] types = [typeof(ThemeAsset), typeof(ThemePackageInfo), typeof(ThemeRequest), typeof(ThemeCheckResult)];
+
+        Assert.That(types.SelectMany(t => t.GetConstructors(BindingFlags.Public | BindingFlags.Instance)), Is.Empty);
     }
 
     [Test]

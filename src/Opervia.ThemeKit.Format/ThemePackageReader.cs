@@ -3,8 +3,36 @@ using System.Text.Json;
 
 namespace Opervia.ThemeKit.Format;
 
-/// <summary><c>package.json</c>'s description of a package, as read back.</summary>
-internal sealed record ThemePackageInfo(int PackageVersion, string Name, string Version, int FormatVersion, string ThemeKit);
+/// <summary>
+/// <c>package.json</c>'s description of a package, as read back from a package that was checked and accepted
+/// (spec "Package file"). A host records a theme version with it.
+/// </summary>
+public sealed record ThemePackageInfo
+{
+    internal ThemePackageInfo(int packageVersion, string name, string version, int formatVersion, string themeKit)
+    {
+        PackageVersion = packageVersion;
+        Name = name;
+        Version = version;
+        FormatVersion = formatVersion;
+        ThemeKit = themeKit;
+    }
+
+    /// <summary><c>packageVersion</c>: the package layout's version, 1.</summary>
+    public int PackageVersion { get; }
+
+    /// <summary><c>name</c>: <c>theme.json</c>'s <c>name</c>.</summary>
+    public string Name { get; }
+
+    /// <summary><c>version</c>: <c>theme.json</c>'s <c>version</c>.</summary>
+    public string Version { get; }
+
+    /// <summary><c>formatVersion</c>: <c>theme.json</c>'s format version (1 when it has none).</summary>
+    public int FormatVersion { get; }
+
+    /// <summary><c>themeKit</c>: the version of the tool that wrote the package, e.g. <c>1.0.0</c>.</summary>
+    public string ThemeKit { get; }
+}
 
 /// <summary>
 /// Result of <see cref="ThemePackage.Read"/>. <see cref="Files"/> and <see cref="Info"/> are set only when the package
