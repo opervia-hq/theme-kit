@@ -38,7 +38,7 @@ public class CliTests
 
     [TestCase(new[] { "build" }, "unknown command 'build'", TestName = "Usage_error(unknown command)")]
     [TestCase(new[] { "validate" }, "needs a theme folder", TestName = "Usage_error(validate without folder)")]
-    [TestCase(new[] { "validate", "a", "b" }, "takes one a theme folder", TestName = "Usage_error(validate with two folders)")]
+    [TestCase(new[] { "validate", "a", "b" }, "'validate' takes only a theme folder, got 2: a b", TestName = "Usage_error(validate with two folders)")]
     [TestCase(new[] { "validate", "x", "--layout", "home" }, "unknown option '--layout'", TestName = "Usage_error(option validate doesn't take)")]
     [TestCase(new[] { "render", "x" }, "needs --layout", TestName = "Usage_error(render without layout)")]
     [TestCase(new[] { "render", "x", "--layout" }, "'--layout' needs a value", TestName = "Usage_error(option without value)")]

@@ -28,26 +28,6 @@ internal sealed record DevResponse(int Status, string ContentType, byte[] Body, 
 /// <param name="siteUrl">The preview's own origin, e.g. <c>http://localhost:5555</c>: <c>site.url</c> in templates.</param>
 internal sealed class DevSite(string themeDirectory, string? siteFile, string? dataFile, string siteUrl)
 {
-    private const string HomeLayout = "home";
-
-    private static readonly Dictionary<string, string> ContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [".css"] = "text/css; charset=utf-8",
-        [".js"] = "text/javascript; charset=utf-8",
-        [".json"] = "application/json; charset=utf-8",
-        [".txt"] = "text/plain; charset=utf-8",
-        [".svg"] = "image/svg+xml",
-        [".png"] = "image/png",
-        [".jpg"] = "image/jpeg",
-        [".jpeg"] = "image/jpeg",
-        [".gif"] = "image/gif",
-        [".webp"] = "image/webp",
-        [".avif"] = "image/avif",
-        [".ico"] = "image/x-icon",
-        [".woff"] = "font/woff",
-        [".woff2"] = "font/woff2",
-    };
-
     private readonly string themeRoot = Path.GetFullPath(themeDirectory);
 
     /// <summary>Serving a <c>.optheme</c> package rather than a theme folder: its site and data files are only the given ones.</summary>
@@ -61,27 +41,16 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
             return ErrorPage(405, "Method not allowed", [$"The dev server only answers GET and HEAD, not {method}."]);
         }
 
-        string[] segments;
-        try
+        var request = ThemeRoutes.Match(path);
+        return request.Kind switch
         {
-            segments = path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString).ToArray();
-        }
-        catch (UriFormatException)
-        {
-            return NotFound($"The path {path} is not valid.");
-        }
-
-        return segments switch
-        {
-            ["assets", .. var rest] => ServeAsset(rest),
-            [] => await RenderAsync(HomeLayout, null),
-            [var layout] => await RenderAsync(layout, null),
-            [var layout, var key] => await RenderAsync(layout, key),
-            _ => NotFound($"No page at {path}."),
+            ThemeRequestKind.Asset => ServeAsset(request.AssetPath!),
+            ThemeRequestKind.Page => await RenderAsync(path),
+            _ => NotFound(request.Message!),
         };
     }
 
-    private async Task<DevResponse> RenderAsync(string layout, string? key)
+    private async Task<DevResponse> RenderAsync(string path)
     {
         var check = ThemeCheck.Run(themeRoot);
         if (check.Renderer is not { } renderer)
@@ -90,18 +59,13 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
         }
 
         var theme = check.Theme!;
-        if (!theme.Layouts.TryGetValue(layout, out var found))
+        var request = ThemeRoutes.Match(path, theme);
+        if (request.Kind != ThemeRequestKind.Page)
         {
-            return NotFound($"The theme has no layout \"{layout}\".", theme);
+            return NotFound(request.Message!, theme);
         }
 
-        var isRecordLayout = found.FrontMatter.Data?.Mode == "record";
-        if (isRecordLayout != key is not null)
-        {
-            return NotFound(isRecordLayout
-                ? $"Layout \"{layout}\" shows one record: open /{layout}/<{found.FrontMatter.Data?.Key ?? "key"}>."
-                : $"Layout \"{layout}\" is not a record layout: open /{(layout == HomeLayout ? "" : layout)}.", theme);
-        }
+        var (layout, key) = (request.Layout!, request.Key);
 
         var problems = new List<Problem>();
         var site = SiteConfig.Empty;
@@ -161,19 +125,14 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
     }
 
     /// <summary>
-    /// Serves a file under <c>assets/</c> (AGENTS.md §6.4: nothing outside the theme). The request is resolved to a full
-    /// path, which must be inside the theme's <c>assets/</c> folder, or it is not found. Before that, <c>.</c> and <c>..</c>
-    /// segments, encoded slashes and backslashes, drive letters and NUL are refused; after it, links are.
+    /// Serves a file under <c>assets/</c> (AGENTS.md §6.4: nothing outside the theme), found the way every host finds it
+    /// (<see cref="ThemeAssets"/>): only plain path segments, only inside the theme's <c>assets/</c> folder, never a link.
+    /// The theme isn't checked first, so an asset still loads while a template has an error.
     /// </summary>
-    private DevResponse ServeAsset(string[] segments)
+    /// <param name="assetPath">Relative to <c>assets/</c>, already checked by <see cref="ThemeRoutes.Match(string)"/>.</param>
+    private DevResponse ServeAsset(string assetPath)
     {
-        var assetsRoot = Path.GetFullPath(Path.Combine(themeRoot, "assets"));
-        var shown = "/assets/" + string.Join('/', segments);
-        if (segments.Length == 0 || segments.Any(s => s is "" or "." or ".." || s.IndexOfAny(['/', '\\', ':', '\0']) >= 0))
-        {
-            return NotFound($"No asset at {shown}.");
-        }
-
+        ThemeAsset? asset;
         if (IsPackage)
         {
             // From the package as packaged: re-read and re-checked on every request, like a folder; a refused package serves nothing.
@@ -183,49 +142,16 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
                 return ProblemPage(read.Problems);
             }
 
-            var entry = "assets/" + string.Join('/', segments);
-            return files.Contains(entry)
-                ? new DevResponse(200, ContentTypes.GetValueOrDefault(Path.GetExtension(entry), "application/octet-stream"), files[entry])
-                : NotFound($"No asset at {shown}.");
+            asset = ThemeAssets.FromFiles(files, assetPath);
         }
-
-        var file = Path.GetFullPath(Path.Combine([assetsRoot, .. segments]));
-        if (!IsInside(assetsRoot, file) || !File.Exists(file) || IsLinked(assetsRoot, file))
+        else
         {
-            return NotFound($"No asset at {shown}.");
+            asset = ThemeAssets.FromFolder(themeRoot, assetPath);
         }
 
-        var type = ContentTypes.GetValueOrDefault(Path.GetExtension(file), "application/octet-stream");
-        return new DevResponse(200, type, File.ReadAllBytes(file));
-    }
-
-    /// <summary>
-    /// Whether the full path <paramref name="file"/> is strictly inside the full path <paramref name="root"/>.
-    /// Case-insensitive on Windows and macOS, whose file systems are, so a different spelling can't step outside.
-    /// </summary>
-    private static bool IsInside(string root, string file)
-    {
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return file.StartsWith(root + Path.DirectorySeparatorChar, comparison);
-    }
-
-    /// <summary>Whether the file, or any folder between it and <paramref name="root"/>, is a symbolic link.</summary>
-    private static bool IsLinked(string root, string file)
-    {
-        if (new FileInfo(file).LinkTarget is not null)
-        {
-            return true;
-        }
-
-        for (var dir = Path.GetDirectoryName(file); dir is not null && dir.Length > root.Length; dir = Path.GetDirectoryName(dir))
-        {
-            if (new DirectoryInfo(dir).LinkTarget is not null)
-            {
-                return true;
-            }
-        }
-
-        return new DirectoryInfo(root).LinkTarget is not null;
+        return asset is null
+            ? NotFound($"No asset at /{ThemeAssets.Folder}/{assetPath}.")
+            : new DevResponse(200, asset.ContentType, asset.Content.ToArray());
     }
 
     private static DevResponse NotFound(string message, Theme? theme = null)
@@ -233,7 +159,7 @@ internal sealed class DevSite(string themeDirectory, string? siteFile, string? d
         var lines = new List<string> { message };
         if (theme is not null)
         {
-            lines.Add("Layouts: " + string.Join(", ", theme.Layouts.Values.Select(l => l.FrontMatter.Data?.Mode == "record" ? $"/{l.Name}/<{l.FrontMatter.Data.Key}>" : l.Name == HomeLayout ? "/" : $"/{l.Name}")));
+            lines.Add("Layouts: " + string.Join(", ", ThemeRoutes.Paths(theme)));
         }
 
         return ErrorPage(404, "Not found", lines);

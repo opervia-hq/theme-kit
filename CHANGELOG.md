@@ -6,6 +6,26 @@ are 0.x. The theme format is versioned separately and is at version 1. See [RELE
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-11
+
+`opervia-theme` and `opervia-theme-mcp` 1.0.1, `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 0.2.0. The
+theme format is unchanged.
+
+### Libraries
+
+A public API for hosts that serve a theme (decision 0007). Additions only:
+
+- `ThemeCheck.Run(Stream, string, RenderLimits?)` checks a `.optheme` package held in memory, exactly as a package file is checked.
+- `ThemeCheckResult.Package` (`ThemePackageInfo`): what an accepted package's `package.json` says: name, version, format version and the tool that wrote it.
+- `ThemeCheckResult.FindAsset` (`ThemeAsset`): a file from the theme's `assets/` folder, with the dev server's path rules and content types.
+- `ThemeRoutes.Match` (`ThemeRequest`, `ThemeRequestKind`): the dev server's routes, `/`, `/<layout>`, `/<layout>/<key>` and `/assets/<path>`, for any host.
+- `DataChecker.Check`: checks data against the theme's data schemas.
+
+### CLI (`opervia-theme`)
+
+- The dev server uses the shared routes and asset lookup; it answers exactly as before.
+- Fixed the usage error for more than one theme folder: "takes only a theme folder", not "takes one a theme folder".
+
 ## [1.0.0] - 2026-12-09
 
 The first public release: theme format version 1, frozen from this release, with `opervia-theme` 1.0.0,
@@ -84,5 +104,6 @@ The first public release: theme format version 1, frozen from this release, with
 - The MCP server reads and writes only inside its theme folder: absolute paths, `..`, and symbolic links or junctions are refused. It uses no network and runs no commands.
 - A package is checked before anything in it is read: entry paths, size limits (so a zip bomb is refused without being expanded) and every file's hash. `package` never follows a symbolic link or junction.
 
-[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/opervia-hq/theme-kit/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/opervia-hq/theme-kit/releases/tag/v1.0.0

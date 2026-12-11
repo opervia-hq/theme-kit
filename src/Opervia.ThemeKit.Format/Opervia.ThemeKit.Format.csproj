@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>The Opervia theme format, version 1: load and validate themes, site values and data against their schemas. No template engine.</Description>
     <PackageTags>opervia;theme;liquid;validation;schema</PackageTags>
   </PropertyGroup>

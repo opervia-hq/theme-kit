@@ -3,8 +3,36 @@ using System.Text.Json;
 
 namespace Opervia.ThemeKit.Format;
 
-/// <summary><c>package.json</c>'s description of a package, as read back.</summary>
-internal sealed record ThemePackageInfo(int PackageVersion, string Name, string Version, int FormatVersion, string ThemeKit);
+/// <summary>
+/// <c>package.json</c>'s description of a package, as read back from a package that was checked and accepted
+/// (spec "Package file"). A host records a theme version with it.
+/// </summary>
+public sealed record ThemePackageInfo
+{
+    internal ThemePackageInfo(int packageVersion, string name, string version, int formatVersion, string themeKit)
+    {
+        PackageVersion = packageVersion;
+        Name = name;
+        Version = version;
+        FormatVersion = formatVersion;
+        ThemeKit = themeKit;
+    }
+
+    /// <summary><c>packageVersion</c>: the package layout's version, 1.</summary>
+    public int PackageVersion { get; }
+
+    /// <summary><c>name</c>: <c>theme.json</c>'s <c>name</c>.</summary>
+    public string Name { get; }
+
+    /// <summary><c>version</c>: <c>theme.json</c>'s <c>version</c>.</summary>
+    public string Version { get; }
+
+    /// <summary><c>formatVersion</c>: <c>theme.json</c>'s format version (1 when it has none).</summary>
+    public int FormatVersion { get; }
+
+    /// <summary><c>themeKit</c>: the version of the tool that wrote the package, e.g. <c>1.0.0</c>.</summary>
+    public string ThemeKit { get; }
+}
 
 /// <summary>
 /// Result of <see cref="ThemePackage.Read"/>. <see cref="Files"/> and <see cref="Info"/> are set only when the package
@@ -19,6 +47,12 @@ internal static partial class ThemePackage
 
     /// <summary>Zip-bomb limit: a package's entries may add up to at most this many bytes, uncompressed (50 MB).</summary>
     public const long MaxBytes = 50_000_000;
+
+    /// <summary>
+    /// The largest package file read at all: <see cref="MaxBytes"/> of files plus up to 1 KB of zip headers per entry.
+    /// A file over this is refused before anything in it is parsed.
+    /// </summary>
+    public const long MaxFileBytes = MaxBytes + MaxEntries * 1024L;
 
     /// <summary>Whether <paramref name="path"/> names a package rather than a theme folder: it ends in <c>.optheme</c>.</summary>
     public static bool IsPackagePath(string? path) =>
@@ -48,18 +82,24 @@ internal static partial class ThemePackage
     /// <see cref="MaxBytes"/> uncompressed (<see cref="ProblemCodes.PackageTooLarge"/>). Problems with the archive itself
     /// (not a zip, far too big) have <paramref name="packageName"/> as their path.
     /// </summary>
-    /// <param name="stream">The package's bytes; must be seekable.</param>
+    /// <param name="stream">The package's bytes. A stream that can't seek is copied into memory first, but never more
+    /// than <see cref="MaxFileBytes"/> plus one byte: a longer one is refused without reading the rest.</param>
     /// <param name="packageName">The package's file name, for problems about the archive as a whole.</param>
     public static ThemePackageReadResult Read(Stream stream, string packageName = "package" + Extension)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        if (!stream.CanSeek)
+        {
+            return ReadUnseekable(stream, packageName);
+        }
+
         var problems = new List<Problem>();
 
         // Entry count and declared sizes are checked before any entry is decompressed; actual sizes while reading.
         // An archive far bigger than the limits allow is refused before its central directory is even parsed.
-        if (stream.Length > MaxBytes + MaxEntries * 1024L)
+        if (stream.Length > MaxFileBytes)
         {
-            return Refused(new Problem(packageName, ProblemCodes.PackageTooLarge, $"The file is {stream.Length:N0} bytes; a package holds at most {MaxBytes:N0} bytes of files."));
+            return TooLargeFile(packageName, $"{stream.Length:N0} bytes");
         }
 
         ZipArchive zip;
@@ -196,6 +236,32 @@ internal static partial class ThemePackage
     }
 
     private static ThemePackageReadResult Refused(params Problem[] problems) => new(null, null, problems);
+
+    private static ThemePackageReadResult TooLargeFile(string packageName, string size) =>
+        Refused(new Problem(packageName, ProblemCodes.PackageTooLarge, $"The file is {size}; a package holds at most {MaxBytes:N0} bytes of files."));
+
+    /// <summary>
+    /// Copies a stream that can't seek into memory, up to <see cref="MaxFileBytes"/> plus one byte, then reads it as any
+    /// package. One byte more than the limit refuses it at once, as <see cref="Read"/> refuses a seekable one, and the
+    /// rest of the stream is never read.
+    /// </summary>
+    private static ThemePackageReadResult ReadUnseekable(Stream stream, string packageName)
+    {
+        using var copy = new MemoryStream();
+        var buffer = new byte[81_920];
+        int read;
+        while ((read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, MaxFileBytes + 1 - copy.Length))) > 0)
+        {
+            copy.Write(buffer, 0, read);
+            if (copy.Length > MaxFileBytes)
+            {
+                return TooLargeFile(packageName, $"more than {MaxFileBytes:N0} bytes");
+            }
+        }
+
+        copy.Position = 0;
+        return Read(copy, packageName);
+    }
 
     /// <summary>The entry's bytes, read no further than its declared size; null (and a problem) if it can't be read.</summary>
     private static byte[]? ReadEntry(ZipArchiveEntry entry, List<Problem> problems)
