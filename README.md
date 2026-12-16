@@ -1,5 +1,7 @@
 # Opervia Theme Kit
 
+![Creating a theme with init, checking it with validate, previewing it with dev, then editing site.json and refreshing the page](docs/images/demo.gif)
+
 The Opervia Theme Kit lets you build website themes in plain HTML and [Liquid](https://shopify.github.io/liquid/),
 check them and preview them on your own machine. A theme declares its design choices (colours, fonts, spacing), the
 components a site can arrange and fill in, and the data each page reads. The kit validates all of that, renders pages
@@ -59,6 +61,10 @@ my-theme/
 A site picks token values, brand values (logo, name, tagline) and each section's variant and fields in `site.json`;
 anything it leaves out falls back to the theme's defaults. The [specification](spec/theme-format.md) defines every key,
 tag, filter and problem code.
+
+The [`automobile`](https://github.com/opervia-hq/themes/tree/main/automobile) example theme, with one of its three sample brands:
+
+![Home page of the automobile theme with the Example Motors brand: header, hero, search panel and vehicle grid](docs/images/automobile.png)
 
 ## Data
 
