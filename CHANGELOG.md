@@ -9,6 +9,7 @@ are 0.x. The theme format is versioned separately and is at version 1. See [RELE
 ### Libraries
 
 - The `Opervia.ThemeKit.Rendering` README's host examples check `check.Theme` and `check.Renderer` for null and print `check.Problems` before using them, instead of `check.Theme!`.
+- `ThemeCheckResult.FindAsset` on a theme folder (and so the dev server) opens an asset once, checks the opened file's real path (inside `assets/`, no link on the way) and reads from that same handle, so a link swapped in after the check can't be read.
 
 ## [1.0.1] - 2026-12-11
 
