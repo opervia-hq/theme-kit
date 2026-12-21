@@ -45,23 +45,40 @@ else builds on .NET 10.
 
 1. **Prepare the release in a pull request.**
    - In `CHANGELOG.md`, rename `## [Unreleased]` to `## [X.Y.Z] - YYYY-MM-DD` and add a new, empty `## [Unreleased]` above it.
+     The date is the day you plan to tag; if the pull request waits, update it before merging.
    - Set `<Version>` to `X.Y.Z` in `src/Opervia.ThemeKit.Cli` and `src/Opervia.ThemeKit.Mcp`, and bump the libraries if they changed.
    - Merge it once CI passes.
 
 2. **Activate the trusted publishing policy.** On nuget.org, open the policy for `opervia-hq/theme-kit` and choose
    **Activate for 7 days**. The `publish` job must run within those 7 days; if they pass, activate it again.
 
-3. **Tag the merge commit on `main`** and push the tag:
+3. **Tag the merge commit on `main`** and push the tag. Tag only after the release pull request is merged, and
+   check that the commit you're on has the new versions:
 
    ```text
+   git switch main
+   git pull
+   git log -1 --oneline
+   git grep -n "<Version>" -- src
+   git tag -a vX.Y.Z -m "Theme Kit X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+   The workflow fails before building if the tag isn't `v` plus the CLI's and MCP server's `<Version>`, or if
+   `CHANGELOG.md` has no `## [X.Y.Z]` section. The usual cause is a tag on a commit from before the release pull
+   request. Nothing has been staged at that point, so move the tag:
+
+   ```text
+   git push origin :vX.Y.Z
+   git tag -d vX.Y.Z
    git switch main
    git pull
    git tag -a vX.Y.Z -m "Theme Kit X.Y.Z"
    git push origin vX.Y.Z
    ```
 
-   The workflow fails before building if the tag isn't `v` plus the CLI's and MCP server's `<Version>`, or if
-   `CHANGELOG.md` has no `## [X.Y.Z]` section. Fix it, delete the tag (`git push origin :vX.Y.Z`, `git tag -d vX.Y.Z`) and tag again.
+   Move a tag only while nothing of that version has been staged. Once the `publish` job has run, fix forward with a
+   new version instead.
 
 4. **Stage.** In the workflow run, review the `publish` job's deployment to `nuget` and approve it.
    `build/stage-packages.ps1` stages each `.nupkg`, and its `.snupkg`, on nuget.org in the group `Opervia.ThemeKit`.
@@ -103,6 +120,9 @@ else builds on .NET 10.
    dotnet tool install --global Opervia.ThemeKit.Cli
    opervia-theme help
    ```
+
+   On a machine that already has the tool, use `dotnet tool update --global Opervia.ThemeKit.Cli` instead (and the
+   same for `Opervia.ThemeKit.Mcp`); `dotnet tool list --global` shows the installed version.
 
 ## When something goes wrong after publishing
 
