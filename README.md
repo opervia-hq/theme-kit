@@ -155,7 +155,7 @@ Then ask, for example: "Validate the theme and fix any problems", "Add a promo b
   exit codes, the problem line format, and MCP tool names and arguments stay compatible; new ones may be added.
 - **The libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` are 0.x** until they reach 1.0. Their
   API is small (`ThemeCheck`, `SiteLoader`, `SiteResolver`, `DataLoader`, `ThemeRenderer` and their results, plus
-  `ThemeRoutes` and `DataChecker` for hosts that serve a theme) but may change between minor versions.
+  `ThemeRoutes`, `ThemePages` and `DataChecker` for hosts that serve a theme) but may change between minor versions.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 

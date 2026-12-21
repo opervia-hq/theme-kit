@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Opervia.ThemeKit.Format;
 using Opervia.ThemeKit.Rendering;
 using Opervia.ThemeKit.Tests.Mcp;
 
@@ -44,6 +45,31 @@ public class RecordKeyTests
     [TestCase("1234567890123456789012345678", "1234567890123456789012345678")]
     public async Task Matches(string keyJson, string requested) =>
         Assert.That(await FindsAsync(keyJson, requested), Is.True);
+
+    [TestCase("\"\\ud800\"", TestName = "Text_is_null_for_invalid_UTF16(a lone high surrogate, parsed)")]
+    [TestCase("\"\\udc00\"", TestName = "Text_is_null_for_invalid_UTF16(a lone low surrogate, parsed)")]
+    [TestCase("\"a\\ud800b\"", TestName = "Text_is_null_for_invalid_UTF16(a lone surrogate between letters, parsed)")]
+    [TestCase("\"\\udc00\\ud800\"", TestName = "Text_is_null_for_invalid_UTF16(a pair in the wrong order, parsed)")]
+    public void Text_is_null_for_invalid_UTF16(string keyJson) =>
+        Assert.That(RecordKey.Text(JsonNode.Parse(keyJson)), Is.Null);
+
+    // Built at run time: attribute arguments are stored as UTF-8, which turns a lone surrogate into U+FFFD.
+    [TestCase("", 0xD800, "", TestName = "Text_is_null_for_invalid_UTF16_built_in_code(a lone high surrogate)")]
+    [TestCase("x", 0xDC00, "", TestName = "Text_is_null_for_invalid_UTF16_built_in_code(a lone low surrogate at the end)")]
+    [TestCase("a", 0xD800, "b", TestName = "Text_is_null_for_invalid_UTF16_built_in_code(a lone high surrogate between letters)")]
+    public void Text_is_null_for_invalid_UTF16_built_in_code(string before, int surrogate, string after)
+    {
+        var key = before + (char)surrogate + after;
+
+        Assert.That(RecordKey.Text(JsonValue.Create(key)), Is.Null);
+    }
+
+    [Test]
+    public void Text_keeps_a_valid_surrogate_pair()
+    {
+        Assert.That(RecordKey.Text(JsonNode.Parse("\"car \\ud83d\\ude97\"")), Is.EqualTo("car 🚗"));
+        Assert.That(RecordKey.Text(JsonValue.Create("car 🚗")), Is.EqualTo("car 🚗"));
+    }
 
     [TestCase("42.0", "42.0", TestName = "Does_not_match(the number as written)")]
     [TestCase("4.2e1", "4.2e1", TestName = "Does_not_match(an exponent)")]
