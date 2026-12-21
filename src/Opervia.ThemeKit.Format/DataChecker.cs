@@ -196,11 +196,11 @@ public static partial class DataChecker
                 && (!match.Groups["second"].Success || int.Parse(match.Groups["second"].Value, CultureInfo.InvariantCulture) < 60)));
     }
 
-    private static bool IsString(JsonNode value, out string text)
-    {
-        text = "";
-        return value is JsonValue scalar && scalar.GetValueKind() == JsonValueKind.String && (text = scalar.GetValue<string>()) is not null;
-    }
+    /// <summary>
+    /// A string that is valid Unicode. Text that isn't (a lone surrogate) is no string at all here, so every string type
+    /// reports it as the wrong type, and <see cref="Describe"/> says why. Never throws.
+    /// </summary>
+    private static bool IsString(JsonNode value, out string text) => JsonText.Read(value, out text) == JsonTextKind.Valid;
 
     /// <summary>A value in the format's words, short: <c>text ("15990")</c>, <c>a number (15990)</c>, <c>a list</c>.</summary>
     private static string Describe(JsonNode? value)
@@ -208,6 +208,12 @@ public static partial class DataChecker
         if (value is null)
         {
             return "null";
+        }
+
+        if (JsonText.Read(value, out _) == JsonTextKind.Invalid)
+        {
+            // Not quoted: System.Text.Json can't write it back (ToJsonString throws), and it couldn't be shown anyway.
+            return "text that isn't valid Unicode (a lone surrogate)";
         }
 
         return value.GetValueKind() switch

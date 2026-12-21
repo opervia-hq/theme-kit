@@ -1,5 +1,7 @@
 # Opervia Theme Kit
 
+![Creating a theme with init, checking it with validate, previewing it with dev, then editing site.json and refreshing the page](docs/images/demo.gif)
+
 The Opervia Theme Kit lets you build website themes in plain HTML and [Liquid](https://shopify.github.io/liquid/),
 check them and preview them on your own machine. A theme declares its design choices (colours, fonts, spacing), the
 components a site can arrange and fill in, and the data each page reads. The kit validates all of that, renders pages
@@ -59,6 +61,10 @@ my-theme/
 A site picks token values, brand values (logo, name, tagline) and each section's variant and fields in `site.json`;
 anything it leaves out falls back to the theme's defaults. The [specification](spec/theme-format.md) defines every key,
 tag, filter and problem code.
+
+The [`automobile`](https://github.com/opervia-hq/themes/tree/main/automobile) example theme, with one of its three sample brands:
+
+![Home page of the automobile theme with the Example Motors brand: header, hero, search panel and vehicle grid](docs/images/automobile.png)
 
 ## Data
 
@@ -149,7 +155,7 @@ Then ask, for example: "Validate the theme and fix any problems", "Add a promo b
   exit codes, the problem line format, and MCP tool names and arguments stay compatible; new ones may be added.
 - **The libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` are 0.x** until they reach 1.0. Their
   API is small (`ThemeCheck`, `SiteLoader`, `SiteResolver`, `DataLoader`, `ThemeRenderer` and their results, plus
-  `ThemeRoutes` and `DataChecker` for hosts that serve a theme) but may change between minor versions.
+  `ThemeRoutes`, `ThemePages` and `DataChecker` for hosts that serve a theme) but may change between minor versions.
 
 See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 

@@ -9,7 +9,8 @@ namespace Opervia.ThemeKit.Tests;
 /// <see cref="SiteResolver.Resolve"/>, <see cref="DataLoader"/>, <see cref="ThemeRenderer.RenderAsync"/>, their result
 /// types, <see cref="Problem"/>, <see cref="ProblemSeverity"/>, <see cref="ProblemCodes"/> and <see cref="RenderLimits"/>;
 /// and for hosts (decision 0007) <see cref="ThemeCheck.Run(Stream, string, RenderLimits?)"/>,
-/// <see cref="ThemePackageInfo"/>, <see cref="ThemeAsset"/>, <see cref="ThemeRoutes"/> and <see cref="DataChecker"/>.
+/// <see cref="ThemePackageInfo"/>, <see cref="ThemeAsset"/>, <see cref="ThemeRoutes"/> and <see cref="DataChecker"/>; and
+/// (decision 0008) <see cref="ThemePages"/>.
 /// Everything else is internal, shared with the CLI, the MCP server and these tests only.
 /// </summary>
 public class PublicApiTests
@@ -20,7 +21,7 @@ public class PublicApiTests
         nameof(Problem), nameof(ProblemCodes), nameof(ProblemSeverity),
         nameof(ResolvedSection), nameof(ResolvedSite), nameof(SiteResolution), nameof(SiteResolver),
         nameof(SectionValues), nameof(SiteConfig), nameof(SiteLoader), nameof(SiteLoadResult),
-        nameof(Theme), nameof(ThemeAsset), nameof(ThemePackageInfo),
+        nameof(Theme), nameof(ThemeAsset), nameof(ThemePackageInfo), nameof(ThemePage), nameof(ThemePages),
         nameof(ThemeRequest), nameof(ThemeRequestKind), nameof(ThemeRoutes),
     ];
 
@@ -77,7 +78,7 @@ public class PublicApiTests
     public void Host_types_have_no_public_constructors()
     {
         // Only the kit makes them, so what's inside may grow without breaking a host.
-        Type[] types = [typeof(ThemeAsset), typeof(ThemePackageInfo), typeof(ThemeRequest), typeof(ThemeCheckResult)];
+        Type[] types = [typeof(ThemeAsset), typeof(ThemePackageInfo), typeof(ThemePage), typeof(ThemeRequest), typeof(ThemeCheckResult)];
 
         Assert.That(types.SelectMany(t => t.GetConstructors(BindingFlags.Public | BindingFlags.Instance)), Is.Empty);
     }

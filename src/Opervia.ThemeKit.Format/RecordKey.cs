@@ -3,12 +3,12 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace Opervia.ThemeKit.Rendering;
+namespace Opervia.ThemeKit.Format;
 
 /// <summary>
 /// The record key rule (decision 0006): a requested key matches a record when the record's key value, written as text,
 /// equals it exactly (ordinal). The same rule serves <c>render --key</c>, <c>dev</c> and <c>render_layout</c>, which all
-/// render through <see cref="ThemeRenderer"/>.
+/// render through the renderer, and <see cref="ThemePages.List"/>, which lists the record pages it can render.
 /// </summary>
 internal static partial class RecordKey
 {
@@ -18,10 +18,11 @@ internal static partial class RecordKey
     public static bool Matches(JsonNode? value, string requested) => Text(value) is { } text && text == requested;
 
     /// <summary>
-    /// The key value as text, or null when it can never match: a string as it is; a number in plain decimal form (no
-    /// exponent, no <c>+</c>, no leading zeros, no trailing zeros after the point, <c>-</c> only when not zero), or null
-    /// when that form would need more than <see cref="MaxDigits"/> digits before or after the point; <c>true</c> or
-    /// <c>false</c>. Missing, null, objects and arrays give null.
+    /// The key value as text, or null when it can never match: a string as it is, or null when it isn't valid UTF-16 (a
+    /// lone surrogate, escaped in JSON such as <c>"\ud800"</c> or put in a node by code); a number in plain decimal form
+    /// (no exponent, no <c>+</c>, no leading zeros, no trailing zeros after the point, <c>-</c> only when not zero), or
+    /// null when that form would need more than <see cref="MaxDigits"/> digits before or after the point; <c>true</c> or
+    /// <c>false</c>. Missing, null, objects and arrays give null. Never throws, so one bad key can't stop a lookup.
     /// </summary>
     public static string? Text(JsonNode? value)
     {
@@ -32,7 +33,7 @@ internal static partial class RecordKey
 
         return scalar.GetValueKind() switch
         {
-            JsonValueKind.String => scalar.GetValue<string>(),
+            JsonValueKind.String => JsonText.Read(scalar, out var text) == JsonTextKind.Valid ? text : null,
             JsonValueKind.True => "true",
             JsonValueKind.False => "false",
             JsonValueKind.Number => Plain(scalar.ToJsonString()),
