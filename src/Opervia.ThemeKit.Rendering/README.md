@@ -52,7 +52,7 @@ To render every page ahead of time, list them for the data. Each one's path matc
 foreach (var listed in ThemePages.List(theme, data))   // "/", "/listing", "/vehicle/2024-example-suv", …
 {
     var html = await check.Renderer.RenderAsync(listed.Layout, resolved.Site, data, listed.Key);
-    // listed.Path: where to serve it; listed.RecordIndex: the record a record page shows
+    // listed.Path: where to serve it; listed.Source and listed.RecordIndex: the list and record a record page shows
 }
 ```
 

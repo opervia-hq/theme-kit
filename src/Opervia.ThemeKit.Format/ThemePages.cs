@@ -5,9 +5,10 @@ namespace Opervia.ThemeKit.Format;
 /// <summary>One page a theme serves for given data: see <see cref="ThemePages.List"/>.</summary>
 public sealed record ThemePage
 {
-    private ThemePage(string layout, string? key, string path, int? recordIndex)
+    private ThemePage(string layout, string? source, string? key, string path, int? recordIndex)
     {
         Layout = layout;
+        Source = source;
         Key = key;
         Path = path;
         RecordIndex = recordIndex;
@@ -15,6 +16,12 @@ public sealed record ThemePage
 
     /// <summary>The layout that renders the page, e.g. <c>home</c>.</summary>
     public string Layout { get; }
+
+    /// <summary>
+    /// The data list the layout reads, its front matter's <c>data.source</c>, e.g. <c>inventory</c>: for a record page, the list
+    /// <see cref="RecordIndex"/> counts in. Null for a layout without data.
+    /// </summary>
+    public string? Source { get; }
 
     /// <summary>For a record page: the record's key, written as text by the record key rule, e.g. <c>2024-example-suv</c>. Null otherwise.</summary>
     public string? Key { get; }
@@ -30,9 +37,9 @@ public sealed record ThemePage
     /// </summary>
     public int? RecordIndex { get; }
 
-    internal static ThemePage Of(string layout, string path) => new(layout, null, path, null);
+    internal static ThemePage Of(string layout, string? source, string path) => new(layout, source, null, path, null);
 
-    internal static ThemePage Record(string layout, string key, string path, int recordIndex) => new(layout, key, path, recordIndex);
+    internal static ThemePage Record(string layout, string source, string key, string path, int recordIndex) => new(layout, source, key, path, recordIndex);
 }
 
 /// <summary>
@@ -73,7 +80,7 @@ public static class ThemePages
 
             if (layout.FrontMatter.Data is not { Mode: "record" } declared)
             {
-                pages.Add(ThemePage.Of(layout.Name, layout.Name == ThemeRoutes.HomeLayout ? "/" : "/" + Uri.EscapeDataString(layout.Name)));
+                pages.Add(ThemePage.Of(layout.Name, layout.FrontMatter.Data?.Source, layout.Name == ThemeRoutes.HomeLayout ? "/" : "/" + Uri.EscapeDataString(layout.Name)));
                 continue;
             }
 
@@ -95,7 +102,7 @@ public static class ThemePages
                 }
 
                 var path = $"/{Uri.EscapeDataString(layout.Name)}/{Uri.EscapeDataString(key)}";
-                pages.Add(ThemePage.Record(layout.Name, key, path, index));
+                pages.Add(ThemePage.Record(layout.Name, source, key, path, index));
             }
         }
 

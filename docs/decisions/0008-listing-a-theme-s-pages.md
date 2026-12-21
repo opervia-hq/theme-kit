@@ -28,8 +28,10 @@ Add to `Opervia.ThemeKit.Format`:
 IReadOnlyList<ThemePage> ThemePages.List(Theme theme, JsonObject? data)
 ```
 
-`ThemePage` has `Layout`, `Key` (record pages only), `Path` (percent-encoded) and `RecordIndex` (record pages only: the
-record's index in the layout's `data.source` list). Like the other host types, it has no public constructor.
+`ThemePage` has `Layout`, `Source` (the layout's `data.source`, or null for a layout without data), `Key` (record pages
+only), `Path` (percent-encoded) and `RecordIndex` (record pages only: the record's index in the `Source` list). Like the
+other host types, it has no public constructor. `Source` was added in the release after 0.3.0, so a host can tell which list
+a page's record comes from without reading the layouts' front matter, which isn't public.
 
 - **Which pages:** `/` for `home`; `/<layout>` for every other `list` layout or layout without data; and
   `/<layout>/<key>` for each record a `record` layout can show. A list layout is listed even when the data lacks its
