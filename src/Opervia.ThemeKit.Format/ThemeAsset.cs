@@ -1,3 +1,5 @@
+using Microsoft.Win32.SafeHandles;
+
 namespace Opervia.ThemeKit.Format;
 
 /// <summary>
@@ -64,8 +66,10 @@ internal static class ThemeAssets
     }
 
     /// <summary>
-    /// The asset from a theme folder on disk, or null. The path is resolved to a full path, which must be inside the
-    /// theme's <c>assets/</c> folder, and the file and every folder on the way to it must not be a link (AGENTS.md §6.4).
+    /// The asset from a theme folder on disk, or null. The file must be inside the theme's <c>assets/</c> folder, and
+    /// neither it, nor <c>assets/</c>, nor any folder between them may be a link (AGENTS.md §6.4). The file is opened
+    /// once and the opened file is checked (<see cref="IsAssetFile"/>) before it is read from that same stream, so a
+    /// link swapped in after a check can't make it read anything else.
     /// </summary>
     public static ThemeAsset? FromFolder(string themeRoot, string assetPath)
     {
@@ -74,25 +78,60 @@ internal static class ThemeAssets
             return null;
         }
 
+        var segments = assetPath.Split('/');
         var assetsRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(themeRoot, Folder));
-        var file = System.IO.Path.GetFullPath(System.IO.Path.Combine([assetsRoot, .. assetPath.Split('/')]));
+        var file = System.IO.Path.GetFullPath(System.IO.Path.Combine([assetsRoot, .. segments]));
+
+        // Refusals by path alone. They only spare opening what is refused anyway (a link's target is never opened when
+        // nothing races); the check of the opened file below is what guards.
         if (!IsInside(assetsRoot, file) || !File.Exists(file) || IsLinked(assetsRoot, file))
         {
             return null;
         }
 
-        return new ThemeAsset($"{Folder}/{assetPath}", ContentType(file), File.ReadAllBytes(file));
+        try
+        {
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+            if (!IsAssetFile(stream.SafeFileHandle, themeRoot, segments))
+            {
+                return null;
+            }
+
+            using var content = new MemoryStream();
+            stream.CopyTo(content);
+            return new ThemeAsset($"{Folder}/{assetPath}", ContentType(file), content.ToArray());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null; // gone, a folder, or locked since the checks above
+        }
     }
 
     /// <summary>
-    /// Whether the full path <paramref name="file"/> is strictly inside the full path <paramref name="root"/>.
-    /// Case-insensitive on Windows and macOS, whose file systems are, so a different spelling can't step outside.
+    /// Whether the open file is the asset <paramref name="segments"/> of the theme at <paramref name="themeRoot"/>: its
+    /// real path must be exactly the theme folder's real path, then <c>assets</c>, then the segments. Any link at or
+    /// below <c>assets</c> resolves to a different path, and so does any file outside it. The theme folder itself may be
+    /// reached through a link, as before.
     /// </summary>
-    private static bool IsInside(string root, string file)
+    internal static bool IsAssetFile(SafeFileHandle opened, string themeRoot, IReadOnlyList<string> segments)
     {
-        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        return file.StartsWith(root + System.IO.Path.DirectorySeparatorChar, comparison);
+        if (RealPath.Of(opened) is not { } real || RealPath.OfFolder(themeRoot) is not { } root)
+        {
+            return false;
+        }
+
+        var separator = System.IO.Path.DirectorySeparatorChar;
+        var expected = string.Join(separator, [root.TrimEnd(separator), Folder, .. segments]);
+        return string.Equals(real, expected, PathComparison);
     }
+
+    /// <summary>Case-insensitive on Windows and macOS, whose file systems are, so a different spelling can't step outside.</summary>
+    private static StringComparison PathComparison =>
+        OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
+    /// <summary>Whether the full path <paramref name="file"/> is strictly inside the full path <paramref name="root"/>.</summary>
+    private static bool IsInside(string root, string file) =>
+        file.StartsWith(root + System.IO.Path.DirectorySeparatorChar, PathComparison);
 
     /// <summary>Whether the file, or any folder between it and <paramref name="root"/>, is a symbolic link.</summary>
     private static bool IsLinked(string root, string file)

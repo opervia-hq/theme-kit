@@ -17,6 +17,7 @@ theme format is unchanged.
   (percent-encoded, as `ThemeRoutes.Match` decodes it) and, for a record page, the index of the record it shows
   (decision 0008). Additions only.
 - The `Opervia.ThemeKit.Rendering` README's host examples check `check.Theme` and `check.Renderer` for null and print `check.Problems` before using them, instead of `check.Theme!`.
+- `ThemeCheckResult.FindAsset` on a theme folder (and so the dev server) opens an asset once, checks the opened file's real path (inside `assets/`, no link on the way) and reads from that same handle, so a link swapped in after the check can't be read.
 
 ### Fixed
 
