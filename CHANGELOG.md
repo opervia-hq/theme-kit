@@ -6,9 +6,31 @@ are 0.x. The theme format is versioned separately and is at version 1. See [RELE
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-17
+
+`opervia-theme` and `opervia-theme-mcp` 1.0.2, `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 0.3.0. The
+theme format is unchanged.
+
 ### Libraries
 
+- `ThemePages.List` (`ThemePage`): every page a theme serves for given data, with its layout, its key, its URL path
+  (percent-encoded, as `ThemeRoutes.Match` decodes it) and, for a record page, the index of the record it shows
+  (decision 0008). Additions only.
 - The `Opervia.ThemeKit.Rendering` README's host examples check `check.Theme` and `check.Renderer` for null and print `check.Problems` before using them, instead of `check.Theme!`.
+
+### Fixed
+
+- Data text that isn't valid Unicode, such as an escaped lone surrogate (`"model": "\ud800"`), no longer crashes
+  anything. System.Text.Json parses it but throws `InvalidOperationException` when it is read as a string. Before:
+  - On a theme with a data schema, `DataChecker.Check` threw on it in any text field of a checked list, the key or
+    not. So `validate --data` and `render` stopped with an unhandled exception, even for a record that was fine;
+    `dev` answered 500 ("The dev server failed: …") for every page; and `render_layout` returned only the MCP
+    server's "An error occurred invoking 'render_layout'".
+  - In a record key, `ThemeRenderer.RenderAsync` threw for every key looked up after that record in the list.
+
+  Now `DataChecker` reports it as a `data.invalid_field_type` warning, "Must be text, found text that isn't valid
+  Unicode (a lone surrogate).", and such a key matches nothing, like `null`. Records that are fine render. A page that
+  outputs the bad value, the key included, still fails with `render.error` (open question 83).
 
 ## [1.0.1] - 2026-12-11
 
@@ -108,6 +130,7 @@ The first public release: theme format version 1, frozen from this release, with
 - The MCP server reads and writes only inside its theme folder: absolute paths, `..`, and symbolic links or junctions are refused. It uses no network and runs no commands.
 - A package is checked before anything in it is read: entry paths, size limits (so a zip bomb is refused without being expanded) and every file's hash. `package` never follows a symbolic link or junction.
 
-[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/opervia-hq/theme-kit/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/opervia-hq/theme-kit/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/opervia-hq/theme-kit/releases/tag/v1.0.0

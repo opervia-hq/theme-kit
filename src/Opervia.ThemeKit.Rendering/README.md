@@ -46,6 +46,16 @@ var request = ThemeRoutes.Match("/vehicle/2024-example-suv", theme);
 // request.Kind: Page (Layout, Key), Asset (AssetPath: use check.FindAsset) or NotFound (Message)
 ```
 
+To render every page ahead of time, list them for the data. Each one's path matches back to it through the routes:
+
+```csharp
+foreach (var listed in ThemePages.List(theme, data))   // "/", "/listing", "/vehicle/2024-example-suv", …
+{
+    var html = await check.Renderer.RenderAsync(listed.Layout, resolved.Site, data, listed.Key);
+    // listed.Path: where to serve it; listed.RecordIndex: the record a record page shows
+}
+```
+
 **Version 0.x:** the library API may change between minor versions until 1.0. The theme format itself is frozen at
 version 1, and the `opervia-theme` CLI and MCP server are stable across 1.x.
 

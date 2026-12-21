@@ -260,7 +260,7 @@ A field has a `type` and, optionally, `required` (`true` or `false`, default `fa
 `validate`, `render`, `dev` and the MCP tools check the data they read against the schemas, list by list; a list with no schema, or a list the data doesn't have, isn't checked. Every problem is a warning, so a page still renders exactly as without schemas:
 
 - `data.missing_field`: a field marked `required` has no value, or `null`. Optional fields may be missing or `null`.
-- `data.invalid_field_type`: a value doesn't fit its type (see the table above; text length counts characters), or the list isn't a list of objects.
+- `data.invalid_field_type`: a value doesn't fit its type (see the table above; text length counts characters; text that isn't valid Unicode, such as an escaped lone surrogate, is never text), or the list isn't a list of objects.
 - `data.unknown_field`: a record, or an object in it, has a field the schema doesn't declare.
 
 Objects and list items are checked to the bottom. A problem's path is the data file's name, `#`, then the value's path: `data.json#properties[2].price`, `data.json#properties[0].address.city`, `data.json#properties[1].photos[3]`. `package` runs the same checks as `validate` and still writes the package.
@@ -679,7 +679,7 @@ These check a site's values (`site.json`) against the theme. Apart from `site.in
 | `data.nesting_too_deep` | A data schema nests `object` and `list` fields more than two levels below the record. | the schema file |
 | `data.missing_schema` | **Warning.** A layout reads a list (`data.source`) that has no `data/<list>.schema.json`. | the layout |
 | `data.missing_field` | **Warning.** A sample data record, or an object in it, has no value (or `null`) for a field its schema marks `required`. | the data file, `#`, the field, e.g. `data.json#properties[2].title` |
-| `data.invalid_field_type` | **Warning.** A sample data value doesn't fit its field's type: `"15990"` for a `number`, an unsafe `link`, an `image` without a safe `url`, a `date` that isn't ISO 8601, text longer than `maxLength`, a value not in `options`; or the list isn't a list of objects. | the data file, `#`, the value, e.g. `data.json#properties[2].price` |
+| `data.invalid_field_type` | **Warning.** A sample data value doesn't fit its field's type: `"15990"` for a `number`, an unsafe `link`, an `image` without a safe `url`, a `date` that isn't ISO 8601, text longer than `maxLength`, a value not in `options`, text that isn't valid Unicode (an escaped lone surrogate such as `"\ud800"`); or the list isn't a list of objects. | the data file, `#`, the value, e.g. `data.json#properties[2].price` |
 | `data.unknown_field` | **Warning.** A sample data record, or an object in it, has a field its schema doesn't declare. | the data file, `#`, the field |
 
 ### Render
