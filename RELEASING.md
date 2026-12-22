@@ -13,8 +13,8 @@ promotes the staged group on nuget.org, with two-factor authentication. A promot
 |---|---|---|
 | `Opervia.ThemeKit.Cli` | `opervia-theme` | Semantic versioning from 1.0.0. The release tag is this version. |
 | `Opervia.ThemeKit.Mcp` | `opervia-theme-mcp` | Always the same version as the CLI. |
-| `Opervia.ThemeKit.Format` | | 0.x until its API is declared stable; a minor version may break it. |
-| `Opervia.ThemeKit.Rendering` | | 0.x, as Format. |
+| `Opervia.ThemeKit.Format` | | Semantic versioning from 1.0.0 ([decision 0009](docs/decisions/0009-libraries-1-0.md)): the API `PublicApiTests` pins only grows across 1.x. |
+| `Opervia.ThemeKit.Rendering` | | As Format. |
 
 Each version is the `<Version>` in the project's `.csproj`. The theme format has its own version (`formatVersion` 1),
 which doesn't change with releases. Bump a library's version only when it changed: the workflow skips any version

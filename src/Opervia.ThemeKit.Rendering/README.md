@@ -56,8 +56,8 @@ foreach (var listed in ThemePages.List(theme, data))   // "/", "/listing", "/veh
 }
 ```
 
-**Version 0.x:** the library API may change between minor versions until 1.0. The theme format itself is frozen at
-version 1, and the `opervia-theme` CLI and MCP server are stable across 1.x.
+**Version 1.x:** the library follows semantic versioning: across 1.x its public API is only added to. The theme format
+itself is frozen at version 1, and the `opervia-theme` CLI and MCP server are stable across 1.x.
 
 - [Theme format specification](https://github.com/opervia-hq/theme-kit/blob/main/spec/theme-format.md)
 - Licence: MIT OR Apache-2.0

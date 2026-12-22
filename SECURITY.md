@@ -29,6 +29,6 @@ we publish a GitHub security advisory and credit you, unless you'd rather not be
 | Package | Supported with security fixes |
 |---|---|
 | `opervia-theme` and `opervia-theme-mcp` | The latest 1.x release |
-| `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` | The latest 0.x release |
+| `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` | The latest 1.x release |
 
 Fixes are released as new versions. Update with `dotnet tool update --global Opervia.ThemeKit.Cli` (and `.Mcp`).
