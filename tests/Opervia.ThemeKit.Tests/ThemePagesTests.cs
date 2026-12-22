@@ -18,12 +18,12 @@ public class ThemePagesTests
 
         var pages = ThemePages.List(theme, RenderHarness.Inventory());
 
-        Assert.That(pages.Select(p => (p.Layout, p.Key, p.Path, p.RecordIndex)), Is.EqualTo(new (string, string?, string, int?)[]
+        Assert.That(pages.Select(p => (p.Layout, p.Source, p.Key, p.Path, p.RecordIndex)), Is.EqualTo(new (string, string?, string?, string, int?)[]
         {
-            ("home", null, "/", null),
-            ("vehicle", "a", "/vehicle/a", 0),
-            ("vehicle", "b", "/vehicle/b", 1),
-            ("vehicle", "c", "/vehicle/c", 2),
+            ("home", "inventory", null, "/", null),
+            ("vehicle", "inventory", "a", "/vehicle/a", 0),
+            ("vehicle", "inventory", "b", "/vehicle/b", 1),
+            ("vehicle", "inventory", "c", "/vehicle/c", 2),
         }));
     }
 
@@ -43,7 +43,7 @@ public class ThemePagesTests
         var pages = ThemePages.List(theme, null);
 
         // No data: no record pages, but the list pages are still the theme's (rendering them reports the missing list).
-        Assert.That(pages.Select(p => p.Path), Is.EqualTo(new[] { "/about", "/", "/listing" }));
+        Assert.That(pages.Select(p => (p.Path, p.Source)), Is.EqualTo(new (string, string?)[] { ("/about", null), ("/", "inventory"), ("/listing", "inventory") }));
     }
 
     [Test]
