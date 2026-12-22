@@ -6,6 +6,11 @@ are 0.x. The theme format is versioned separately and is at version 1. See [RELE
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-22
+
+`opervia-theme` and `opervia-theme-mcp` 1.0.3, `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 0.4.0. The
+theme format is unchanged.
+
 ### Libraries
 
 - `ThemePage.Source`: the data list the page's layout reads (its `data.source`), null for a layout without data. For a
@@ -137,7 +142,8 @@ The first public release: theme format version 1, frozen from this release, with
 - The MCP server reads and writes only inside its theme folder: absolute paths, `..`, and symbolic links or junctions are refused. It uses no network and runs no commands.
 - A package is checked before anything in it is read: entry paths, size limits (so a zip bomb is refused without being expanded) and every file's hash. `package` never follows a symbolic link or junction.
 
-[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/opervia-hq/theme-kit/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/opervia-hq/theme-kit/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/opervia-hq/theme-kit/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/opervia-hq/theme-kit/releases/tag/v1.0.0

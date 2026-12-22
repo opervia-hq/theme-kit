@@ -30,7 +30,7 @@ IReadOnlyList<ThemePage> ThemePages.List(Theme theme, JsonObject? data)
 
 `ThemePage` has `Layout`, `Source` (the layout's `data.source`, or null for a layout without data), `Key` (record pages
 only), `Path` (percent-encoded) and `RecordIndex` (record pages only: the record's index in the `Source` list). Like the
-other host types, it has no public constructor. `Source` was added in the release after 0.3.0, so a host can tell which list
+other host types, it has no public constructor. `Source` was added in 0.4.0, so a host can tell which list
 a page's record comes from without reading the layouts' front matter, which isn't public.
 
 - **Which pages:** `/` for `home`; `/<layout>` for every other `list` layout or layout without data; and
