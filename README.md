@@ -153,9 +153,10 @@ Then ask, for example: "Validate the theme and fix any problems", "Add a promo b
   theme. Problem codes are stable.
 - **`opervia-theme` and `opervia-theme-mcp` follow semantic versioning from 1.0.** Across 1.x, commands, options,
   exit codes, the problem line format, and MCP tool names and arguments stay compatible; new ones may be added.
-- **The libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` are 0.x** until they reach 1.0. Their
-  API is small (`ThemeCheck`, `SiteLoader`, `SiteResolver`, `DataLoader`, `ThemeRenderer` and their results, plus
-  `ThemeRoutes`, `ThemePages` and `DataChecker` for hosts that serve a theme) but may change between minor versions.
+- **The libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` follow semantic versioning from 1.0.**
+  Their API is small (`ThemeCheck`, `SiteLoader`, `SiteResolver`, `DataLoader`, `ThemeRenderer` and their results, plus
+  `ThemeRoutes`, `ThemePages` and `DataChecker` for hosts that serve a theme). Across 1.x nothing in it is removed or
+  changed; new members may be added ([decision 0009](docs/decisions/0009-libraries-1-0.md)).
 
 See [CHANGELOG.md](CHANGELOG.md) for what each release changed.
 

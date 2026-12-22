@@ -1,10 +1,21 @@
 # Changelog
 
-All notable changes to the Opervia Theme Kit. The tools (`opervia-theme`, `opervia-theme-mcp`) follow
-[semantic versioning](https://semver.org); the libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering`
-are 0.x. The theme format is versioned separately and is at version 1. See [RELEASING.md](RELEASING.md).
+All notable changes to the Opervia Theme Kit. The tools (`opervia-theme`, `opervia-theme-mcp`) and, from 1.0.0, the
+libraries `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` follow [semantic versioning](https://semver.org).
+The theme format is versioned separately and is at version 1. See [RELEASING.md](RELEASING.md).
 
 ## [Unreleased]
+
+## [1.0.4] - 2026-12-22
+
+`opervia-theme` and `opervia-theme-mcp` 1.0.4, `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` 1.0.0. The
+theme format is unchanged.
+
+### Libraries
+
+- `Opervia.ThemeKit.Format` and `Opervia.ThemeKit.Rendering` are 1.0.0, with the same API as 0.4.0. From here they
+  follow semantic versioning: across 1.x their public API is only added to, and a breaking change waits for 2.0
+  (decision 0009). Security fixes go to the latest 1.x release.
 
 ## [1.0.3] - 2026-12-22
 
@@ -142,7 +153,8 @@ The first public release: theme format version 1, frozen from this release, with
 - The MCP server reads and writes only inside its theme folder: absolute paths, `..`, and symbolic links or junctions are refused. It uses no network and runs no commands.
 - A package is checked before anything in it is read: entry paths, size limits (so a zip bomb is refused without being expanded) and every file's hash. `package` never follows a symbolic link or junction.
 
-[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/opervia-hq/theme-kit/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/opervia-hq/theme-kit/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/opervia-hq/theme-kit/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/opervia-hq/theme-kit/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/opervia-hq/theme-kit/compare/v1.0.0...v1.0.1
